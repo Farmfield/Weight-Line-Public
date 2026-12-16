@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import se.farmfield.weightline.domain.AppSettings
+import se.farmfield.weightline.domain.BasalRateRecord
 import se.farmfield.weightline.domain.DailyActivity
 import se.farmfield.weightline.domain.DailyAggregate
 import se.farmfield.weightline.domain.DailyBody
@@ -16,6 +17,7 @@ import se.farmfield.weightline.domain.ForecastModelEngine
 import se.farmfield.weightline.domain.HistoryRange
 import se.farmfield.weightline.domain.MaintenanceStatus
 import se.farmfield.weightline.domain.PredictionScenario
+import se.farmfield.weightline.domain.SourceInfo
 import se.farmfield.weightline.domain.WeightSummary
 import se.farmfield.weightline.health.HealthConnectAvailability
 import se.farmfield.weightline.ui.AppUiState
@@ -292,6 +294,59 @@ class ReportSnapshotBuilderTest {
         assertEquals("0", row[6])
         assertEquals("1", row[10])
         assertEquals("1", row[11])
+    }
+
+    @Test
+    fun partialNutritionIsExcludedFromCompleteDayEnergyBalance() {
+        val base = stateWithDays(7)
+        val daily = base.daily.mapIndexed { index, day ->
+            if (index == 0) {
+                day.copy(nutrition = day.nutrition!!.copy(kcal = 1_000.0, energyPartial = true))
+            } else day
+        }
+        val snapshot = ReportSnapshotBuilder.build(base.copy(daily = daily, history = daily), ReportPeriod.ONE_WEEK)
+        val summary = snapshot.summary
+        assertTrue(summary.contains("Complete-day paired recorded intake minus total burn (excludes days flagged partial energy): 6 days, mean -500.0 kcal/day."))
+        assertTrue(summary.contains("Partial-day recorded subtotal intake minus total burn (separate from complete-day balance; intake subtotal may be incomplete): 1 days, mean -1300.0 kcal/day."))
+    }
+
+    @Test
+    fun basalMetabolicRateOutsideCompletedPeriodIsExcluded() {
+        val base = stateWithDays(7)
+        val todayBmr = BasalRateRecord("today", Instant.now(), today, 1_800.0, "test")
+        val todaySnapshot = ReportSnapshotBuilder.build(base.copy(latestBmr = todayBmr), ReportPeriod.ONE_WEEK)
+        assertFalse(todaySnapshot.summary.contains("basal metabolic rate"))
+
+        val eligibleDay = today.minusDays(3)
+        val eligibleBmr = BasalRateRecord("eligible", Instant.now(), eligibleDay, 1_750.0, "test")
+        val eligibleSnapshot = ReportSnapshotBuilder.build(base.copy(latestBmr = eligibleBmr), ReportPeriod.ONE_WEEK)
+        assertTrue(eligibleSnapshot.summary.contains("Latest basal metabolic rate record in the selected period: 1750 kcal/day on $eligibleDay."))
+    }
+
+    @Test
+    fun sourceCountsAreScopedToSelectedCompletedDays() {
+        val base = stateWithDays(7)
+        val unrelated = SourceLists(
+            nutrition = listOf(SourceInfo("unrelated-source", "Unrelated", 99)),
+            activity = listOf(SourceInfo("unrelated-source", "Unrelated", 99)),
+            weight = listOf(SourceInfo("unrelated-source", "Unrelated", 99)),
+        )
+        val snapshot = ReportSnapshotBuilder.build(base.copy(sources = unrelated), ReportPeriod.ONE_WEEK)
+        val summary = snapshot.summary
+        assertTrue(summary.contains("OBSERVED SOURCE APPS (selected completed days only"))
+        assertTrue(summary.contains("weight: test (7 measured days)"))
+        assertTrue(summary.contains("activity: test (7 measured days)"))
+        assertFalse(summary.contains("unrelated-source"))
+    }
+
+    @Test
+    fun slidingWeightTrendUsesSevenCalendarDayWindow() {
+        val snapshot = ReportSnapshotBuilder.build(stateWithDays(7), ReportPeriod.ONE_WEEK)
+        val weights = snapshot.series.getValue("weight_kg")
+        val trend = snapshot.series.getValue("weight_trend_kg")
+        assertEquals(weights.size, trend.size)
+        assertEquals(weights.first().value, trend.first().value, 0.001)
+        assertEquals(weights.takeLast(7).map { it.value }.average(), trend.last().value, 0.001)
     }
 
 }

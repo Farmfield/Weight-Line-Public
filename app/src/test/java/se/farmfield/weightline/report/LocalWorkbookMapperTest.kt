@@ -436,9 +436,9 @@ class LocalWorkbookMapperTest {
     fun evidenceGuardCountsOnlyInPeriodRowsAndNeverToday() {
         fun rows(vararg cells: List<Any?>): JSONArray = JSONArray(cells.map { JSONArray(it) })
         val emptyDaily = rows(listOf("date", "sleep_min"))
-        val oldWorkout = rows(listOf("local_date", "record_id", "activity"), listOf("2026-12-01", "w1", "walking"))
-        val currentWorkout = rows(listOf("local_date", "record_id", "activity"), listOf("2026-12-12", "w2", "walking"))
-        val todayWorkout = rows(listOf("local_date", "record_id", "activity"), listOf("2026-12-13", "w3", "walking"))
+        val oldWorkout = rows(listOf("local_date", "record_id", "activity", "elapsed_min"), listOf("2026-12-01", "w1", "walking", 30.0))
+        val currentWorkout = rows(listOf("local_date", "record_id", "activity", "elapsed_min"), listOf("2026-12-12", "w2", "walking", 30.0))
+        val todayWorkout = rows(listOf("local_date", "record_id", "activity", "elapsed_min"), listOf("2026-12-13", "w3", "walking", 30.0))
         val noWorkouts = rows(listOf("local_date"))
         fun data(
             daily: JSONArray = emptyDaily,

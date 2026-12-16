@@ -15,10 +15,19 @@ interface WeightDao {
     @Query("SELECT * FROM weights ORDER BY timeMs ASC")
     suspend fun all(): List<WeightEntity>
 
+    @Query("SELECT * FROM weights WHERE timeMs >= :startMs AND timeMs < :endMs ORDER BY timeMs ASC")
+    suspend fun between(startMs: Long, endMs: Long): List<WeightEntity>
+
+    @Query("SELECT * FROM weights ORDER BY timeMs DESC LIMIT 1")
+    suspend fun latest(): WeightEntity?
+
+    @Query("SELECT * FROM weights WHERE source = :source ORDER BY timeMs DESC LIMIT 1")
+    suspend fun latestForSource(source: String): WeightEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(rows: List<WeightEntity>)
 
-    @Query("DELETE FROM weights WHERE timeMs BETWEEN :startMs AND :endMs")
+    @Query("DELETE FROM weights WHERE timeMs >= :startMs AND timeMs < :endMs")
     suspend fun deleteBetween(startMs: Long, endMs: Long)
 
     @Query("DELETE FROM weights")
@@ -33,13 +42,16 @@ interface BodyMetricDao {
     @Query("SELECT * FROM body_metrics ORDER BY timeMs ASC")
     suspend fun all(): List<BodyMetricEntity>
 
+    @Query("SELECT * FROM body_metrics WHERE timeMs >= :startMs AND timeMs < :endMs ORDER BY timeMs ASC")
+    suspend fun between(startMs: Long, endMs: Long): List<BodyMetricEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(rows: List<BodyMetricEntity>)
 
-    @Query("DELETE FROM body_metrics WHERE type = :type AND timeMs BETWEEN :startMs AND :endMs")
+    @Query("DELETE FROM body_metrics WHERE type = :type AND timeMs >= :startMs AND timeMs < :endMs")
     suspend fun deleteTypeBetween(type: String, startMs: Long, endMs: Long)
 
-    @Query("DELETE FROM body_metrics WHERE timeMs BETWEEN :startMs AND :endMs")
+    @Query("DELETE FROM body_metrics WHERE timeMs >= :startMs AND timeMs < :endMs")
     suspend fun deleteBetween(startMs: Long, endMs: Long)
 
     @Query("DELETE FROM body_metrics")
@@ -54,10 +66,13 @@ interface NutritionDao {
     @Query("SELECT * FROM nutrition ORDER BY timeMs ASC")
     suspend fun all(): List<NutritionEntity>
 
+    @Query("SELECT * FROM nutrition WHERE timeMs >= :startMs AND timeMs < :endMs ORDER BY timeMs ASC")
+    suspend fun between(startMs: Long, endMs: Long): List<NutritionEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(rows: List<NutritionEntity>)
 
-    @Query("DELETE FROM nutrition WHERE timeMs BETWEEN :startMs AND :endMs")
+    @Query("DELETE FROM nutrition WHERE timeMs >= :startMs AND timeMs < :endMs")
     suspend fun deleteBetween(startMs: Long, endMs: Long)
 
     @Query("DELETE FROM nutrition")
@@ -72,13 +87,17 @@ interface ActivityDao {
     @Query("SELECT * FROM activity ORDER BY timeMs ASC")
     suspend fun all(): List<ActivityEntity>
 
+    /** Includes intervals that started before the window but overlap its start boundary. */
+    @Query("SELECT * FROM activity WHERE timeMs < :endMs AND (timeMs >= :startMs OR endTimeMs > :startMs) ORDER BY timeMs ASC")
+    suspend fun overlapping(startMs: Long, endMs: Long): List<ActivityEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(rows: List<ActivityEntity>)
 
-    @Query("DELETE FROM activity WHERE type = :type AND timeMs BETWEEN :startMs AND :endMs")
+    @Query("DELETE FROM activity WHERE type = :type AND timeMs >= :startMs AND timeMs < :endMs")
     suspend fun deleteTypeBetween(type: String, startMs: Long, endMs: Long)
 
-    @Query("DELETE FROM activity WHERE timeMs BETWEEN :startMs AND :endMs")
+    @Query("DELETE FROM activity WHERE timeMs >= :startMs AND timeMs < :endMs")
     suspend fun deleteBetween(startMs: Long, endMs: Long)
 
     @Query("DELETE FROM activity")
@@ -120,7 +139,7 @@ interface BasalRateDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(rows: List<BasalRateEntity>)
 
-    @Query("DELETE FROM basal_rates WHERE timeMs BETWEEN :startMs AND :endMs")
+    @Query("DELETE FROM basal_rates WHERE timeMs >= :startMs AND timeMs < :endMs")
     suspend fun deleteBetween(startMs: Long, endMs: Long)
 
     @Query("DELETE FROM basal_rates")

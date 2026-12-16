@@ -132,21 +132,81 @@ object DailyAggregation {
 
     /**
      * Health Connect can contain mirrored copies of a meal written by more than one app.
-     * Preferred sources bypass this and are shown verbatim. In automatic mode, records that
-     * are close in time and nutritionally identical are only counted once.
+     * Preferred sources bypass this and are shown verbatim. In automatic mode mirrored
+     * records across different sources are matched one-to-one in deterministic time/source/id
+     * order while repeated identical servings within one source are preserved. When a short
+     * time cluster has several sources, the source with the most servings represents the
+     * cluster (ties resolved by source name), which is independent of input ordering.
      */
-    fun dedupeNutrition(records: List<NutritionEntry>): List<NutritionEntry> {
+    fun dedupeNutrition(records: List<NutritionEntry>): List<NutritionEntry> =
+        dedupeMirrored(
+            records = records,
+            timeMs = { it.time.toEpochMilli() },
+            source = { it.source },
+            id = { it.recordId },
+            maxGapMs = 120_000L,
+            sameObservation = ::sameNutrition,
+        )
+
+    /**
+     * Deterministic mirrored-record deduplication. Records are sorted by time, source and
+     * record id; only different-source pairs close in time can be mirror duplicates. Each
+     * source keeps its own repeated records unless another source introduces fewer copies.
+     */
+    private fun <T> dedupeMirrored(
+        records: List<T>,
+        timeMs: (T) -> Long,
+        source: (T) -> String,
+        id: (T) -> String,
+        maxGapMs: Long,
+        sameObservation: (T, T) -> Boolean,
+    ): List<T> {
         if (records.size < 2) return records
-        val kept = mutableListOf<NutritionEntry>()
-        for (record in records.sortedBy { it.time }) {
-            val duplicate = kept.any { existing ->
-                existing.source != record.source &&
-                    abs(ChronoUnit.SECONDS.between(existing.time, record.time)) <= 120 &&
-                    sameNutrition(existing, record)
+        val sorted = records.sortedWith(compareBy<T>({ timeMs(it) }, { source(it) }, { id(it) }))
+        val parent = IntArray(sorted.size) { it }
+        fun find(value: Int): Int {
+            var root = value
+            while (parent[root] != root) root = parent[root]
+            var cursor = value
+            while (parent[cursor] != root) {
+                val next = parent[cursor]
+                parent[cursor] = root
+                cursor = next
             }
-            if (!duplicate) kept += record
+            return root
         }
-        return kept
+        fun union(a: Int, b: Int) {
+            val rootA = find(a)
+            val rootB = find(b)
+            if (rootA != rootB) parent[maxOf(rootA, rootB)] = minOf(rootA, rootB)
+        }
+        for (index in sorted.indices) {
+            var other = index - 1
+            while (other >= 0 && timeMs(sorted[index]) - timeMs(sorted[other]) <= maxGapMs) {
+                if (source(sorted[other]) != source(sorted[index]) &&
+                    sameObservation(sorted[other], sorted[index])
+                ) {
+                    union(index, other)
+                }
+                other--
+            }
+        }
+        val components = LinkedHashMap<Int, MutableList<Int>>()
+        for (index in sorted.indices) {
+            components.getOrPut(find(index)) { mutableListOf() }.add(index)
+        }
+        val kept = BooleanArray(sorted.size)
+        for (indices in components.values) {
+            val bySource = indices.groupBy { source(sorted[it]) }
+            if (bySource.size == 1) {
+                indices.forEach { kept[it] = true }
+            } else {
+                val maxCount = bySource.values.maxOf { it.size }
+                val winningSource = bySource.filterValues { it.size == maxCount }.keys.min()
+                bySource.getValue(winningSource).forEach { kept[it] = true }
+            }
+        }
+        return sorted.filterIndexed { index, _ -> kept[index] }
     }
 
     private fun sameNutrition(a: NutritionEntry, b: NutritionEntry): Boolean {
@@ -236,17 +296,37 @@ object DailyAggregation {
         val sessions = records.filter { it.type == ActivityType.EXERCISE }.let {
             if (preferredSource.isBlank()) it else it.filter { session -> session.source == preferredSource }
         }
-        if (preferredSource.isNotBlank()) return sessions
+        return dedupeMirrored(
+            records = sessions,
+            timeMs = { it.time.toEpochMilli() },
+            source = { it.source },
+            id = { it.recordId },
+            maxGapMs = 180_000L,
+            sameObservation = ::mirroredExercise,
+        )
+    }
 
-        val kept = mutableListOf<ActivityRecord>()
-        for (session in sessions.sortedBy { it.time }) {
-            val duplicate = kept.any { existing ->
-                abs(ChronoUnit.SECONDS.between(existing.time, session.time)) <= 180 &&
-                    abs(ChronoUnit.SECONDS.between(existing.endTime, session.endTime)) <= 300
-            }
-            if (!duplicate) kept += session
-        }
-        return kept
+    /**
+     * Mirrored workouts must be close in both start and end time, share the same exercise
+     * type and overlap strongly (relative to the longer session). Distinct adjacent short
+     * sessions have no overlap and are never merged.
+     */
+    private fun mirroredExercise(a: ActivityRecord, b: ActivityRecord): Boolean {
+        if (a.source == b.source) return false
+        if (a.exerciseType != b.exerciseType) return false
+        val aStart = a.time.toEpochMilli()
+        val aEnd = a.endTime.toEpochMilli()
+        val bStart = b.time.toEpochMilli()
+        val bEnd = b.endTime.toEpochMilli()
+        if (abs(aStart - bStart) > 180_000L) return false
+        if (abs(aEnd - bEnd) > 300_000L) return false
+        val aDuration = aEnd - aStart
+        val bDuration = bEnd - bStart
+        if (aDuration <= 0L || bDuration <= 0L) return false
+        val overlap = minOf(aEnd, bEnd) - maxOf(aStart, bStart)
+        if (overlap <= 0L) return false
+        val longer = maxOf(aDuration, bDuration).toDouble()
+        return overlap.toDouble() / longer >= 0.75
     }
 
     /**

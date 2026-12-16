@@ -34,23 +34,16 @@ object HealthRecordBuilder {
         val days = (1 until data.daily.length())
             .mapNotNull { index -> date(data.daily.optJSONArray(index)?.optString(dateColumn).orEmpty()) }
             .filter(::selected).distinct().size
-        fun inPeriodRows(rows: JSONArray?, vararg dateColumns: String): Int {
-            if (rows == null || rows.length() <= 1) return 0
-            val header = rows.optJSONArray(0) ?: return 0
-            val column = dateColumns.firstNotNullOfOrNull { name ->
-                (0 until header.length()).firstOrNull { header.optString(it) == name }
-            } ?: return 0
-            return (1 until rows.length()).count { index ->
-                val day = date(rows.optJSONArray(index)?.optString(column).orEmpty()) ?: return@count false
-                selected(day)
-            }
-        }
-        // Only in-period observations count; the loader prefetches a comparison window and raw
-        // row counts would otherwise let an out-of-period workout create an empty report.
-        val hasEvidence = days > 0 ||
-            inPeriodRows(data.workouts, "local_date") > 0 ||
-            inPeriodRows(data.measurements, "local_date", "date") > 0 ||
-            inPeriodRows(data.labs, "sample_date") > 0
+        // Only supported, in-period observations count: dates, metadata, coverage counters and
+        // empty placeholder rows are not evidence, while measured zeros remain valid.
+        val hasEvidence = ReportEvidence.hasEvidence(
+            data.daily,
+            data.workouts,
+            data.measurements,
+            data.labs,
+            start,
+            end,
+        )
         val extra = buildString {
             appendLine("PRIMARY HEALTH RECORD: Local health file / ${data.title.ifBlank { LocalWorkbookReportSource.DEFAULT_NAME }}. Workbook modified ${data.modified.ifBlank { "unavailable" }}.")
             appendLine("Source: the local Health Bridge Public .xlsx workbook (Daily, Measurements and Workouts) read-only; no cloud service is used. Labs, lab context and shared cloud notes are unavailable in the public workbook and are never inferred.")

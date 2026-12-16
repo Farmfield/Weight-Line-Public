@@ -111,14 +111,21 @@ class HealthRepository(
                     // Missing is reported at the end; cached rows stay visible with a stale marker.
                 } else {
                     try {
-                        val read = reader.readWeights(weightStart, end)
-                        val rows = read.map {
-                            WeightEntity(it.recordId, it.time.toEpochMilli(), it.day.toEpochDay(), it.weightKg, it.source)
-                        }
-                        replaceWeights(weightStart, end, rows)
+                        val count = BoundedHistoryReader().read(
+                            start = weightStart,
+                            end = end,
+                            read = { windowStart, windowEnd ->
+                                reader.readWeights(windowStart, windowEnd).map {
+                                    WeightEntity(it.recordId, it.time.toEpochMilli(), it.day.toEpochDay(), it.weightKg, it.source)
+                                }
+                            },
+                            store = { windowStart, windowEnd, rows ->
+                                replaceWeights(windowStart, windowEnd, rows)
+                            },
+                        )
                         succeeded += HealthConnectAccess.READ_WEIGHT
                         readCategories++
-                        records += rows.size
+                        records += count
                         anySuccess = true
                     } catch (error: Exception) {
                         if (error is kotlinx.coroutines.CancellationException) throw error
@@ -131,7 +138,7 @@ class HealthRepository(
                     type = "BODY_FAT_PCT",
                     start = fatStart,
                     end = end,
-                    read = { reader.readBodyFat(fatStart, end) },
+                    read = { start, finish -> reader.readBodyFat(start, finish) },
                     missing = missing,
                     errors = errors,
                     onCount = { count -> readCategories++; records += count },
@@ -143,7 +150,7 @@ class HealthRepository(
                     type = "LEAN_MASS_KG",
                     start = leanStart,
                     end = end,
-                    read = { reader.readLeanMass(leanStart, end) },
+                    read = { start, finish -> reader.readLeanMass(start, finish) },
                     missing = missing,
                     errors = errors,
                     onCount = { count -> readCategories++; records += count },
@@ -155,7 +162,7 @@ class HealthRepository(
                     type = "BODY_WATER_KG",
                     start = waterStart,
                     end = end,
-                    read = { reader.readBodyWater(waterStart, end) },
+                    read = { start, finish -> reader.readBodyWater(start, finish) },
                     missing = missing,
                     errors = errors,
                     onCount = { count -> readCategories++; records += count },
@@ -167,7 +174,7 @@ class HealthRepository(
                     type = "BONE_MASS_KG",
                     start = boneStart,
                     end = end,
-                    read = { reader.readBoneMass(boneStart, end) },
+                    read = { start, finish -> reader.readBoneMass(start, finish) },
                     missing = missing,
                     errors = errors,
                     onCount = { count -> readCategories++; records += count },
@@ -177,26 +184,33 @@ class HealthRepository(
                 // Nutrition
                 if (HealthConnectAccess.READ_NUTRITION !in missing) {
                     try {
-                        val read = reader.readNutrition(foodStart, end)
-                        val rows = read.map {
-                            NutritionEntity(
-                                recordId = it.recordId,
-                                timeMs = it.time.toEpochMilli(),
-                                dayEpoch = it.day.toEpochDay(),
-                                kcal = it.kcal,
-                                proteinG = it.proteinG,
-                                carbsG = it.carbsG,
-                                fatG = it.fatG,
-                                fiberG = it.fiberG,
-                                mealName = it.mealName,
-                                mealType = it.mealType,
-                                source = it.source,
-                            )
-                        }
-                        replaceNutrition(foodStart, end, rows)
+                        val count = BoundedHistoryReader().read(
+                            start = foodStart,
+                            end = end,
+                            read = { windowStart, windowEnd ->
+                                reader.readNutrition(windowStart, windowEnd).map {
+                                    NutritionEntity(
+                                        recordId = it.recordId,
+                                        timeMs = it.time.toEpochMilli(),
+                                        dayEpoch = it.day.toEpochDay(),
+                                        kcal = it.kcal,
+                                        proteinG = it.proteinG,
+                                        carbsG = it.carbsG,
+                                        fatG = it.fatG,
+                                        fiberG = it.fiberG,
+                                        mealName = it.mealName,
+                                        mealType = it.mealType,
+                                        source = it.source,
+                                    )
+                                }
+                            },
+                            store = { windowStart, windowEnd, rows ->
+                                replaceNutrition(windowStart, windowEnd, rows)
+                            },
+                        )
                         succeeded += HealthConnectAccess.READ_NUTRITION
                         readCategories++
-                        records += rows.size
+                        records += count
                         anySuccess = true
                     } catch (error: Exception) {
                         if (error is kotlinx.coroutines.CancellationException) throw error
@@ -210,32 +224,38 @@ class HealthRepository(
                     label: String,
                     permission: String,
                     typeName: String,
-                    readBlock: suspend (Instant) -> List<ActivityRecord>,
+                    readBlock: suspend (Instant, Instant) -> List<ActivityRecord>,
                 ) {
                     if (permission in missing) return
                     try {
                         val start = startFor(permission, 400L, quickDays)
-                        val read = readBlock(start)
-                        val rows = read.map {
-                            ActivityEntity(
-                                recordId = it.recordId,
-                                type = it.type.name,
-                                timeMs = it.time.toEpochMilli(),
-                                endTimeMs = it.endTime.toEpochMilli(),
-                                dayEpoch = it.day.toEpochDay(),
-                                value = it.value,
-                                source = it.source,
-                                title = it.title,
-                                exerciseType = it.exerciseType,
-                            )
-                        }
-                        database.withTransaction {
-                            database.activityDao().deleteTypeBetween(typeName, start.toEpochMilli(), end.toEpochMilli())
-                            database.activityDao().upsertAll(rows)
-                        }
+                        val count = BoundedHistoryReader(initialWindowDays = 31L).read(
+                            start = start,
+                            end = end,
+                            read = { windowStart, windowEnd -> readBlock(windowStart, windowEnd) },
+                            store = { windowStart, windowEnd, rows ->
+                                val entities = rows.map {
+                                    ActivityEntity(
+                                        recordId = it.recordId,
+                                        type = it.type.name,
+                                        timeMs = it.time.toEpochMilli(),
+                                        endTimeMs = it.endTime.toEpochMilli(),
+                                        dayEpoch = it.day.toEpochDay(),
+                                        value = it.value,
+                                        source = it.source,
+                                        title = it.title,
+                                        exerciseType = it.exerciseType,
+                                    )
+                                }
+                                database.withTransaction {
+                                    database.activityDao().deleteTypeBetween(typeName, windowStart.toEpochMilli(), windowEnd.toEpochMilli())
+                                    database.activityDao().upsertAll(entities)
+                                }
+                            },
+                        )
                         succeeded += permission
                         readCategories++
-                        records += rows.size
+                        records += count
                         anySuccess = true
                     } catch (error: Exception) {
                         if (error is kotlinx.coroutines.CancellationException) throw error
@@ -243,36 +263,43 @@ class HealthRepository(
                     }
                 }
 
-                activityRead("Steps", HealthConnectAccess.READ_STEPS, "STEPS") { start ->
-                    reader.readSteps(start, end)
+                activityRead("Steps", HealthConnectAccess.READ_STEPS, "STEPS") { windowStart, windowEnd ->
+                    reader.readSteps(windowStart, windowEnd)
                 }
-                activityRead("Distance", HealthConnectAccess.READ_DISTANCE, "DISTANCE_M") { start ->
-                    reader.readDistance(start, end)
+                activityRead("Distance", HealthConnectAccess.READ_DISTANCE, "DISTANCE_M") { windowStart, windowEnd ->
+                    reader.readDistance(windowStart, windowEnd)
                 }
-                activityRead("Active calories", HealthConnectAccess.READ_ACTIVE_CALORIES, "ACTIVE_KCAL") { start ->
-                    reader.readActiveCalories(start, end)
+                activityRead("Active calories", HealthConnectAccess.READ_ACTIVE_CALORIES, "ACTIVE_KCAL") { windowStart, windowEnd ->
+                    reader.readActiveCalories(windowStart, windowEnd)
                 }
-                activityRead("Total calories", HealthConnectAccess.READ_TOTAL_CALORIES, "TOTAL_BURNED_KCAL") { start ->
-                    reader.readTotalCalories(start, end)
+                activityRead("Total calories", HealthConnectAccess.READ_TOTAL_CALORIES, "TOTAL_BURNED_KCAL") { windowStart, windowEnd ->
+                    reader.readTotalCalories(windowStart, windowEnd)
                 }
-                activityRead("Exercise sessions", HealthConnectAccess.READ_EXERCISE, "EXERCISE") { start ->
-                    reader.readExerciseSessions(start, end)
+                activityRead("Exercise sessions", HealthConnectAccess.READ_EXERCISE, "EXERCISE") { windowStart, windowEnd ->
+                    reader.readExerciseSessions(windowStart, windowEnd)
                 }
 
                 // Basal rate (reference only; not used for the deficit calculation).
                 if (HealthConnectAccess.READ_BMR !in missing) {
                     try {
-                        val read = reader.readBasalRates(bmrStart, end)
-                        val rows = read.map {
-                            BasalRateEntity(it.recordId, it.time.toEpochMilli(), it.day.toEpochDay(), it.kcalPerDay, it.source)
-                        }
-                        database.withTransaction {
-                            database.basalRateDao().deleteBetween(bmrStart.toEpochMilli(), end.toEpochMilli())
-                            database.basalRateDao().upsertAll(rows)
-                        }
+                        val count = BoundedHistoryReader().read(
+                            start = bmrStart,
+                            end = end,
+                            read = { windowStart, windowEnd ->
+                                reader.readBasalRates(windowStart, windowEnd).map {
+                                    BasalRateEntity(it.recordId, it.time.toEpochMilli(), it.day.toEpochDay(), it.kcalPerDay, it.source)
+                                }
+                            },
+                            store = { windowStart, windowEnd, rows ->
+                                database.withTransaction {
+                                    database.basalRateDao().deleteBetween(windowStart.toEpochMilli(), windowEnd.toEpochMilli())
+                                    database.basalRateDao().upsertAll(rows)
+                                }
+                            },
+                        )
                         succeeded += HealthConnectAccess.READ_BMR
                         readCategories++
-                        records += rows.size
+                        records += count
                         anySuccess = true
                     } catch (error: Exception) {
                         if (error is kotlinx.coroutines.CancellationException) throw error
@@ -342,7 +369,7 @@ class HealthRepository(
         type: String,
         start: Instant,
         end: Instant,
-        read: suspend () -> List<BodyMeasurement>,
+        read: suspend (Instant, Instant) -> List<BodyMeasurement>,
         missing: Set<String>,
         errors: MutableList<String>,
         onCount: (Int) -> Unit,
@@ -350,21 +377,28 @@ class HealthRepository(
     ): Boolean {
         if (permission in missing) return false
         return try {
-            val rows = read().map {
-                BodyMetricEntity(
-                    recordId = it.recordId,
-                    timeMs = it.time.toEpochMilli(),
-                    dayEpoch = it.day.toEpochDay(),
-                    type = type,
-                    value = it.value,
-                    source = it.source,
-                )
-            }
-            database.withTransaction {
-                database.bodyMetricDao().deleteTypeBetween(type, start.toEpochMilli(), end.toEpochMilli())
-                database.bodyMetricDao().upsertAll(rows)
-            }
-            onCount(rows.size)
+            val count = BoundedHistoryReader().read(
+                start = start,
+                end = end,
+                read = { windowStart, windowEnd -> read(windowStart, windowEnd) },
+                store = { windowStart, windowEnd, rows ->
+                    val entities = rows.map {
+                        BodyMetricEntity(
+                            recordId = it.recordId,
+                            timeMs = it.time.toEpochMilli(),
+                            dayEpoch = it.day.toEpochDay(),
+                            type = type,
+                            value = it.value,
+                            source = it.source,
+                        )
+                    }
+                    database.withTransaction {
+                        database.bodyMetricDao().deleteTypeBetween(type, windowStart.toEpochMilli(), windowEnd.toEpochMilli())
+                        database.bodyMetricDao().upsertAll(entities)
+                    }
+                },
+            )
+            onCount(count)
             onSuccess()
             true
         } catch (error: Exception) {

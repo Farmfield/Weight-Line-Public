@@ -56,12 +56,18 @@ object ReportSnapshotBuilder {
         val weights = days.mapNotNull { day ->
             day.weight?.let { ReportPoint(day.day, it.weightKg) }
         }
-        val trend = weights.map { point ->
+        val trend = ArrayList<ReportPoint>(weights.size)
+        var windowFirst = 0
+        var windowSum = 0.0
+        for (index in weights.indices) {
+            val point = weights[index]
+            windowSum += point.value
             val from = point.date.minusDays(6)
-            val values = weights
-                .filter { !it.date.isBefore(from) && !it.date.isAfter(point.date) }
-                .map { it.value }
-            ReportPoint(point.date, values.average())
+            while (windowFirst < index && weights[windowFirst].date.isBefore(from)) {
+                windowSum -= weights[windowFirst].value
+                windowFirst++
+            }
+            trend.add(ReportPoint(point.date, windowSum / (index - windowFirst + 1)))
         }
 
         fun points(selector: (DailyAggregate) -> Double?): List<ReportPoint> =
@@ -202,18 +208,37 @@ object ReportSnapshotBuilder {
         appendLine()
 
         appendLine("ENERGY BALANCE:")
-        val paired = selected.mapNotNull { day ->
-            val intake = day.nutrition?.kcal
+        val completePairs = selected.mapNotNull { day ->
+            val nutrition = day.nutrition
             val burn = day.activity.totalBurnedKcal
-            if (intake != null && burn != null) intake - burn else null
+            if (nutrition?.kcal != null && !nutrition.energyPartial && burn != null) {
+                nutrition.kcal - burn
+            } else null
         }
-        if (paired.isEmpty()) {
+        val partialPairs = selected.mapNotNull { day ->
+            val nutrition = day.nutrition
+            val burn = day.activity.totalBurnedKcal
+            if (nutrition?.kcal != null && nutrition.energyPartial && burn != null) {
+                nutrition.kcal - burn
+            } else null
+        }
+        if (completePairs.isEmpty() && partialPairs.isEmpty()) {
             appendLine("No days have both recorded intake and total burn; a paired energy balance is unavailable.")
         } else {
-            appendLine(
-                "Paired recorded intake minus total burn: ${paired.size} days, " +
-                    "mean ${signed(paired.average())} kcal/day. Logged intake may be incomplete."
-            )
+            if (completePairs.isNotEmpty()) {
+                appendLine(
+                    "Complete-day paired recorded intake minus total burn (excludes days flagged partial energy): " +
+                        "${completePairs.size} days, mean ${signed(completePairs.average())} kcal/day."
+                )
+            } else {
+                appendLine("Complete-day paired recorded intake minus total burn: no complete intake days; a complete-day energy balance is unavailable.")
+            }
+            if (partialPairs.isNotEmpty()) {
+                appendLine(
+                    "Partial-day recorded subtotal intake minus total burn (separate from complete-day balance; " +
+                        "intake subtotal may be incomplete): ${partialPairs.size} days, mean ${signed(partialPairs.average())} kcal/day."
+                )
+            }
         }
         appendLine()
 
@@ -298,12 +323,26 @@ object ReportSnapshotBuilder {
         }
         appendLine()
 
-        appendLine("SOURCE PACKAGES (whole local cache, not limited to the selected period):")
-        sourceLines(state.sources.weight, "weight").forEach { appendLine(it) }
-        sourceLines(state.sources.nutrition, "nutrition").forEach { appendLine(it) }
-        sourceLines(state.sources.activity, "activity").forEach { appendLine(it) }
-        state.latestBmr?.let {
-            appendLine("Latest basal metabolic rate record: ${num(it.kcalPerDay, 0)} kcal/day on ${it.day.format(iso)}.")
+        val weightSourceDays = selected.mapNotNull { it.weight?.source }.filter { it.isNotBlank() }
+            .groupingBy { it }.eachCount()
+        val bodySourceDays = selected.mapNotNull { it.body?.source }.filter { it.isNotBlank() }
+            .groupingBy { it }.eachCount()
+        val activitySourceDays = selected.mapNotNull { it.activity.source }.filter { it.isNotBlank() }
+            .groupingBy { it }.eachCount()
+        if (weightSourceDays.isNotEmpty() || bodySourceDays.isNotEmpty() || activitySourceDays.isNotEmpty()) {
+            appendLine("OBSERVED SOURCE APPS (selected completed days only; nutrition sources are not part of daily aggregates):")
+            fun sourceLines(counts: Map<String, Int>, kind: String) {
+                counts.entries.sortedByDescending { it.value }.take(5).forEach { (source, days) ->
+                    appendLine("$kind: $source ($days measured days)")
+                }
+            }
+            sourceLines(weightSourceDays, "weight")
+            sourceLines(bodySourceDays, "body")
+            sourceLines(activitySourceDays, "activity")
+        }
+        val eligibleBmr = state.latestBmr?.takeIf { it.day < today && (start == null || !it.day.isBefore(start)) }
+        if (eligibleBmr != null) {
+            appendLine("Latest basal metabolic rate record in the selected period: ${num(eligibleBmr.kcalPerDay, 0)} kcal/day on ${eligibleBmr.day.format(iso)}.")
         }
         appendLine()
 
@@ -362,9 +401,6 @@ object ReportSnapshotBuilder {
                 "change_in_mean=${change?.let { signed(it, decimals) } ?: "unavailable"}"
         )
     }
-
-    private fun sourceLines(sources: List<se.farmfield.weightline.domain.SourceInfo>, kind: String): List<String> =
-        sources.take(5).map { "$kind: ${it.label} (${it.recordCount} records)" }
 
     private fun sexLabel(sex: Sex): String = when (sex) {
         Sex.MALE -> "male"

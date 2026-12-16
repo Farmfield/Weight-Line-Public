@@ -102,6 +102,17 @@ public final class HealthRecordSnapshot {
             if(earliest==null || d.isBefore(earliest)) earliest=d;
         }
         sessions.sort(Comparator.comparing((Workout w)->w.date).thenComparing(w->w.type));
+        // All-history start must cover every local source, including Measurements records
+        // dated earlier than the first Daily row or workout session.
+        if (measurements!=null && measurements.length()>1) {
+            Map<String,Integer> mh=headers(measurements,"local_date");
+            for(int i=1;i<measurements.length();i++) {
+                JSONArray row=measurements.optJSONArray(i); if(row==null) continue;
+                LocalDate d=date(cell(row,mh,"local_date"));
+                if(d==null || !d.isBefore(today) || (requested!=null && d.isBefore(requested))) continue;
+                if(earliest==null || d.isBefore(earliest)) earliest=d;
+            }
+        }
         LocalDate start=requested!=null?requested:earliest;
         Map<String,List<Point>> series=new LinkedHashMap<>();
         for(String f:FIELDS) { List<Point> pts=new ArrayList<>(); for(Map.Entry<LocalDate,Map<String,Double>> e:days.entrySet()) { Double v=e.getValue().get(f); if(v!=null) pts.add(new Point(e.getKey(),v)); } series.put(f,Collections.unmodifiableList(pts)); }

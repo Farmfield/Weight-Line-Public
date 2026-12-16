@@ -10,8 +10,9 @@ import java.io.IOException
 import java.util.Locale
 import java.util.TreeMap
 import java.util.concurrent.CancellationException
-import java.util.zip.ZipException
-import java.util.zip.ZipInputStream
+import java.util.zip.CRC32
+import java.util.zip.Inflater
+import java.util.zip.InflaterInputStream
 import javax.xml.XMLConstants
 import javax.xml.parsers.SAXParserFactory
 
@@ -45,10 +46,12 @@ class XlsxWorkbook internal constructor(
 }
 
 /**
- * Minimal, dependency-free OOXML (.xlsx) reader: ZIP + SAX parsing of xl/workbook.xml,
- * its relationships, optional sharedStrings.xml and worksheet XML. Strings (inline or shared),
- * numbers, booleans, error/formula values and empty/sparse cells are supported. Malformed,
- * truncated or oversized archives fail with clear XlsxException messages; nothing is written.
+ * Minimal, dependency-free OOXML (.xlsx) reader: ZIP central-directory parsing plus SAX parsing
+ * of xl/workbook.xml, its relationships, optional sharedStrings.xml and worksheet XML. Only the
+ * requested worksheets and their metadata parts are decompressed; unused sheets are never
+ * loaded into memory. Strings (inline or shared), numbers, booleans, error/formula values and
+ * empty/sparse cells are supported. Malformed, truncated or oversized archives fail with clear
+ * XlsxException messages; nothing is written.
  */
 object XlsxReader {
     const val MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -67,15 +70,15 @@ object XlsxReader {
         if (bytes.size > limits.maxFileBytes) {
             throw XlsxException("The selected health file is too large to read safely; no report was generated.")
         }
-        val entries = unzip(bytes, limits)
-        val workbookXml = findEntry(entries, WORKBOOK_PART)
+        val entries = readDirectory(bytes, limits)
+        val workbookXml = readEntry(entries, bytes, WORKBOOK_PART, limits)
             ?: throw XlsxException("The selected file is not a valid .xlsx workbook (missing $WORKBOOK_PART).")
         val sheetRefs = parseWorkbook(workbookXml)
         if (sheetRefs.isEmpty()) throw XlsxException("The workbook contains no sheets.")
-        val relsXml = findEntry(entries, WORKBOOK_RELS_PART)
+        val relsXml = readEntry(entries, bytes, WORKBOOK_RELS_PART, limits)
             ?: throw XlsxException("The selected file is not a valid .xlsx workbook (missing $WORKBOOK_RELS_PART).")
         val relationships = parseRelationships(relsXml)
-        val shared = findEntry(entries, SHARED_STRINGS_PART)?.let(::parseSharedStrings) ?: emptyList()
+        val shared = readEntry(entries, bytes, SHARED_STRINGS_PART, limits)?.let(::parseSharedStrings) ?: emptyList()
 
         val parsed = LinkedHashMap<String, List<List<String>>>()
         for ((name, relId) in sheetRefs) {
@@ -86,58 +89,29 @@ object XlsxReader {
                 throw XlsxException("The $name sheet is not a worksheet and cannot be read.")
             }
             val target = resolveTarget("xl/", relationship.target)
-            val entry = findEntry(entries, target)
+            val sheetXml = readEntry(entries, bytes, target, limits)
                 ?: throw XlsxException("The worksheet part for $name is missing from the workbook.")
-            parsed[name] = parseSheet(name, entry, shared, limits)
+            parsed[name] = parseSheet(name, sheetXml, shared, limits)
         }
         // When sheets is non-empty only the requested sheets are parsed; sheetNames still lists all.
         return XlsxWorkbook(sheetRefs.map { it.first }, parsed)
     }
 
-    private fun unzip(bytes: ByteArray, limits: XlsxLimits): Map<String, ByteArray> {
-        validateZipDirectory(bytes)
-        val entries = LinkedHashMap<String, ByteArray>()
-        var total = 0L
-        var count = 0
-        try {
-            ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
-                while (true) {
-                    val entry = try {
-                        zip.nextEntry
-                    } catch (error: ZipException) {
-                        throw XlsxException(INVALID_ARCHIVE)
-                    } ?: break
-                    if (entry.isDirectory) continue
-                    count += 1
-                    if (count > limits.maxEntries) {
-                        throw XlsxException("The workbook contains too many parts to read safely; no report was generated.")
-                    }
-                    val name = entry.name.replace('\\', '/').removePrefix("/")
-                    val data = readEntry(zip, limits.maxEntryBytes, name)
-                    total += data.size
-                    if (total > limits.maxTotalUncompressedBytes) {
-                        throw XlsxException("The workbook expands beyond the safe read limit; no report was generated.")
-                    }
-                    entries[name] = data
-                }
-            }
-        } catch (error: XlsxException) {
-            throw error
-        } catch (error: IOException) {
-            throw XlsxException(INVALID_ARCHIVE)
-        } catch (error: IllegalArgumentException) {
-            throw XlsxException(INVALID_ARCHIVE)
-        }
-        if (entries.isEmpty()) throw XlsxException("The selected file is not a valid .xlsx workbook (empty archive).")
-        return entries
-    }
+    private data class ZipEntryInfo(
+        val name: String,
+        val method: Int,
+        val crc32: Long,
+        val compressedSize: Int,
+        val uncompressedSize: Long,
+        val dataStart: Int,
+    )
 
     /**
-     * Verifies the End of Central Directory record and every central-directory entry reference.
-     * Streaming ZipInputStream alone accepts archives whose trailing central directory was cut
-     * off; checking the directory bounds makes truncated or corrupt ZIPs fail clearly.
+     * Validates the End of Central Directory record and every central-directory entry once,
+     * enforcing entry count, per-entry and total uncompressed limits from the directory itself
+     * before any data is decompressed.
      */
-    private fun validateZipDirectory(bytes: ByteArray) {
+    private fun readDirectory(bytes: ByteArray, limits: XlsxLimits): Map<String, ZipEntryInfo> {
         fun u16(offset: Int): Int = (bytes[offset].toInt() and 0xFF) or ((bytes[offset + 1].toInt() and 0xFF) shl 8)
         fun u32(offset: Int): Long = (bytes[offset].toLong() and 0xFF) or
             ((bytes[offset + 1].toLong() and 0xFF) shl 8) or
@@ -154,17 +128,32 @@ object XlsxReader {
         if (directoryOffset + directorySize > eocd.toLong() || directoryOffset < 0) invalid()
         var position = directoryOffset.toInt()
         val directoryEnd = (directoryOffset + directorySize).toInt()
+        val entries = LinkedHashMap<String, ZipEntryInfo>()
         var count = 0
+        var totalUncompressed = 0L
         while (position < directoryEnd) {
             if (position + 46 > bytes.size || position + 46 > directoryEnd) invalid()
             if (u32(position) != 0x02014b50L) invalid()
+            val method = u16(position + 10)
+            val crc = u32(position + 16)
             val compressedSize = u32(position + 20)
+            val uncompressedSize = u32(position + 24)
             val nameLength = u16(position + 28)
             val extraLength = u16(position + 30)
             val commentLength = u16(position + 32)
             val localOffset = u32(position + 42)
             val next = position.toLong() + 46L + nameLength + extraLength + commentLength
             if (next > directoryEnd || next > bytes.size) invalid()
+            val nameStart = position + 46
+            val rawName = String(bytes, nameStart, nameLength, Charsets.UTF_8).replace('\\', '/').removePrefix("/")
+            position = next.toInt()
+            count += 1
+            if (count > limits.maxEntries) {
+                throw XlsxException("The workbook contains too many parts to read safely; no report was generated.")
+            }
+            if (rawName.endsWith("/")) continue // directory entry
+            if (crc == 0xFFFFFFFFL || compressedSize == 0xFFFFFFFFL || uncompressedSize == 0xFFFFFFFFL) invalid()
+            if (compressedSize > Int.MAX_VALUE || uncompressedSize > Int.MAX_VALUE) invalid()
             val local = localOffset.toInt()
             if (localOffset > Int.MAX_VALUE || local + 30 > bytes.size) invalid()
             if (u32(local) != 0x04034b50L) invalid()
@@ -173,18 +162,35 @@ object XlsxReader {
             val dataStart = local.toLong() + 30L + localNameLength + localExtraLength
             val dataEnd = dataStart + compressedSize
             if (dataStart > bytes.size || dataEnd > directoryOffset) invalid()
-            count += 1
-            if (count > 65_535) invalid()
-            position = next.toInt()
+            if (method != 0 && method != 8) invalid()
+            if (uncompressedSize > limits.maxEntryBytes) {
+                throw XlsxException("The workbook part $rawName is too large to read safely; no report was generated.")
+            }
+            totalUncompressed += uncompressedSize
+            if (totalUncompressed > limits.maxTotalUncompressedBytes) {
+                throw XlsxException("The workbook expands beyond the safe read limit; no report was generated.")
+            }
+            if (entries.containsKey(rawName)) invalid()
+            entries[rawName] = ZipEntryInfo(
+                name = rawName,
+                method = method,
+                crc32 = crc,
+                compressedSize = compressedSize.toInt(),
+                uncompressedSize = uncompressedSize,
+                dataStart = dataStart.toInt(),
+            )
         }
         if (position != directoryEnd || count != totalEntries) invalid()
+        if (entries.isEmpty()) throw XlsxException("The selected file is not a valid .xlsx workbook (empty archive).")
+        return entries
     }
 
     private fun searchEndOfCentralDirectory(bytes: ByteArray): Int? {
         val minimum = maxOf(0, bytes.size - 22 - 65_535)
         for (offset in bytes.size - 22 downTo minimum) {
             if (bytes[offset] == 0x50.toByte() && bytes[offset + 1] == 0x4b.toByte() &&
-                bytes[offset + 2] == 0x05.toByte() && bytes[offset + 3] == 0x06.toByte()) {
+                bytes[offset + 2] == 0x05.toByte() && bytes[offset + 3] == 0x06.toByte()
+            ) {
                 val commentLength = (bytes[offset + 20].toInt() and 0xFF) or ((bytes[offset + 21].toInt() and 0xFF) shl 8)
                 if (offset + 22 + commentLength <= bytes.size) return offset
             }
@@ -192,30 +198,65 @@ object XlsxReader {
         return null
     }
 
-    private fun readEntry(input: ZipInputStream, maxBytes: Int, name: String): ByteArray {
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        var total = 0
-        while (true) {
-            val read = try {
-                input.read(buffer)
-            } catch (error: IOException) {
-                throw XlsxException("The workbook part $name is corrupt or truncated.")
-            }
-            if (read < 0) break
-            total += read
-            if (total > maxBytes) {
-                throw XlsxException("The workbook part $name is too large to read safely; no report was generated.")
-            }
-            out.write(buffer, 0, read)
-        }
-        return out.toByteArray()
-    }
-
-    private fun findEntry(entries: Map<String, ByteArray>, path: String): ByteArray? {
+    private fun findEntryInfo(entries: Map<String, ZipEntryInfo>, path: String): ZipEntryInfo? {
         entries[path]?.let { return it }
         val lower = path.lowercase(Locale.ROOT)
         return entries.entries.firstOrNull { it.key.lowercase(Locale.ROOT) == lower }?.value
+    }
+
+    private fun readEntry(entries: Map<String, ZipEntryInfo>, bytes: ByteArray, path: String, limits: XlsxLimits): ByteArray? {
+        val info = findEntryInfo(entries, path) ?: return null
+        return extract(info, bytes, limits)
+    }
+
+    private fun extract(info: ZipEntryInfo, bytes: ByteArray, limits: XlsxLimits): ByteArray {
+        try {
+            val data: ByteArray = when (info.method) {
+                0 -> {
+                    if (info.compressedSize.toLong() != info.uncompressedSize) {
+                        throw XlsxException("The workbook part ${info.name} is corrupt or truncated.")
+                    }
+                    bytes.copyOfRange(info.dataStart, info.dataStart + info.compressedSize)
+                }
+                8 -> {
+                    val inflater = Inflater(true)
+                    InflaterInputStream(
+                        ByteArrayInputStream(bytes, info.dataStart, info.compressedSize),
+                        inflater,
+                    ).use { stream ->
+                        val out = ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val read = stream.read(buffer)
+                            if (read < 0) break
+                            if (out.size().toLong() + read > info.uncompressedSize) {
+                                throw XlsxException("The workbook part ${info.name} is corrupt or truncated.")
+                            }
+                            if (out.size() + read > limits.maxEntryBytes) {
+                                throw XlsxException("The workbook part ${info.name} is too large to read safely; no report was generated.")
+                            }
+                            out.write(buffer, 0, read)
+                        }
+                        out.toByteArray()
+                    }
+                }
+                else -> throw XlsxException(INVALID_ARCHIVE)
+            }
+            if (data.size.toLong() != info.uncompressedSize) {
+                throw XlsxException("The workbook part ${info.name} is corrupt or truncated.")
+            }
+            val crc = CRC32().apply { update(data) }.value
+            if (crc != info.crc32) throw XlsxException("The workbook part ${info.name} is corrupt or truncated.")
+            return data
+        } catch (error: XlsxException) {
+            throw error
+        } catch (error: IOException) {
+            throw XlsxException("The workbook part ${info.name} is corrupt or truncated.")
+        } catch (error: IllegalArgumentException) {
+            throw XlsxException(INVALID_ARCHIVE)
+        } catch (error: java.util.zip.DataFormatException) {
+            throw XlsxException("The workbook part ${info.name} is corrupt or truncated.")
+        }
     }
 
     private fun parseWorkbook(xml: ByteArray): List<Pair<String, String>> {

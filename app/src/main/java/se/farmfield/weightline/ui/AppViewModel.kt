@@ -56,7 +56,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsFlow = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    private val rawDataFlow = combine(
+    private val refreshing = MutableStateFlow(false)
+
+    private val rawQueryFlow = combine(
         database.weightDao().observeAll(),
         database.bodyMetricDao().observeAll(),
         database.nutritionDao().observeAll(),
@@ -65,6 +67,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     ) { weights, bodies, nutrition, activity, bmr ->
         RawData(weights, bodies, nutrition, activity, bmr)
     }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        RawData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+    )
+
+    // A refresh commits categories incrementally. Hold the previous calculated state while
+    // refreshing and emit one final raw snapshot afterwards instead of recalculating per commit.
+    private val rawDataFlow = combine(rawQueryFlow, refreshing) { raw, isRefreshing ->
+        if (isRefreshing) null else raw
+    }.filterNotNull().stateIn(
         viewModelScope,
         SharingStarted.Eagerly,
         RawData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
@@ -95,7 +107,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val permissions = MutableStateFlow(readPermissions())
-    private val refreshing = MutableStateFlow(false)
     private val lastRefreshResult = MutableStateFlow<RefreshSummary?>(null)
     private val historyRange = MutableStateFlow(HistoryRange.D30)
 

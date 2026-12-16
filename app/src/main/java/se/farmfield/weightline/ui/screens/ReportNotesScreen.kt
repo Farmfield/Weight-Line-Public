@@ -59,7 +59,7 @@ import java.time.ZoneOffset
 @Composable
 fun ReportNotesScreen(
     notes: List<ReportNote>,
-    onSave: (String?, LocalDate?, String) -> Boolean,
+    onSave: (String?, LocalDate?, String, (Boolean) -> Unit) -> Unit,
     onDelete: (String) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -70,12 +70,14 @@ fun ReportNotesScreen(
     var text by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
     var deleteId by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
 
     fun resetForm() {
         editingId = null
         date = LocalDate.now()
         ongoing = false
         text = ""
+        saving = false
     }
 
     BackHandler(enabled = editingId != null) { resetForm() }
@@ -210,11 +212,15 @@ fun ReportNotesScreen(
                         }
                         Button(
                             onClick = {
-                                if (onSave(editingId, if (ongoing) null else date, text)) resetForm()
+                                saving = true
+                                onSave(editingId, if (ongoing) null else date, text) { ok ->
+                                    saving = false
+                                    if (ok) resetForm()
+                                }
                             },
-                            enabled = text.isNotBlank(),
+                            enabled = text.isNotBlank() && !saving,
                         ) {
-                            Text(if (editingId == null) "Add note" else "Save changes")
+                            Text(if (saving) "Saving…" else if (editingId == null) "Add note" else "Save changes")
                         }
                     }
                 }

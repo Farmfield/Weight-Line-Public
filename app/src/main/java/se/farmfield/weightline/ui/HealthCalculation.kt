@@ -13,6 +13,7 @@ import se.farmfield.weightline.domain.BodyMeasurement
 import se.farmfield.weightline.domain.DailyActivity
 import se.farmfield.weightline.domain.DailyAggregate
 import se.farmfield.weightline.domain.DailyAggregation
+import se.farmfield.weightline.domain.ForecastAnchor
 import se.farmfield.weightline.domain.ForecastModelEngine
 import se.farmfield.weightline.domain.MaintenanceEngine
 import se.farmfield.weightline.domain.NutritionEntry
@@ -88,12 +89,14 @@ internal fun calculateHealth(
         walkingSpeedKmh = 5.5,
         workoutKcalPerDay = 0.0,
     )
+    val forecastAnchor = ForecastAnchor.latestDailyWeight(weights, settings.preferredWeightSource, today)
     val forecast = ForecastModelEngine.build(
         daily = fullDaily,
         settings = settings,
         today = today,
         plannedScenario = defaultPlan,
         horizonDays = 14,
+        latestWeight = forecastAnchor,
     )
     val latestBmr = bmr.maxByOrNull { it.time }
 

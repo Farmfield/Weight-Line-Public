@@ -174,10 +174,10 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                text = if (reportState.signedIn) {
-                                    "Connected on this device"
-                                } else {
-                                    "Not connected"
+                                text = when {
+                                    !reportState.initialized -> "Checking saved session…"
+                                    reportState.signedIn -> "Connected on this device"
+                                    else -> "Not connected"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -187,13 +187,13 @@ fun SettingsScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
                                     onClick = onChatGptTest,
-                                    enabled = !reportState.busy,
+                                    enabled = reportState.initialized && !reportState.busy,
                                 ) {
                                     Text("Test")
                                 }
                                 OutlinedButton(
                                     onClick = onChatGptDisconnect,
-                                    enabled = !reportState.busy,
+                                    enabled = reportState.initialized && !reportState.busy,
                                 ) {
                                     Text("Disconnect")
                                 }
@@ -201,7 +201,7 @@ fun SettingsScreen(
                         } else {
                             Button(
                                 onClick = onChatGptSignIn,
-                                enabled = !reportState.busy,
+                                enabled = reportState.initialized && !reportState.busy,
                             ) {
                                 Text("Connect")
                             }
@@ -698,8 +698,8 @@ private fun LocalHealthFileCard(
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onChoose, enabled = !busy) { Text("Change file") }
-                OutlinedButton(onClick = onForget, enabled = !busy) { Text("Forget file") }
+                OutlinedButton(onClick = onChoose, enabled = !busy && !localFile.checking) { Text("Change file") }
+                OutlinedButton(onClick = onForget, enabled = !busy && !localFile.checking) { Text("Forget file") }
                 TextButton(onClick = onRefresh, enabled = !busy && !localFile.checking) { Text("Check again") }
             }
         } else {
@@ -718,7 +718,7 @@ private fun LocalHealthFileCard(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Button(onClick = onChoose, enabled = !busy) { Text("Choose file") }
+            Button(onClick = onChoose, enabled = !busy && !localFile.checking) { Text("Choose file") }
         }
         Spacer(Modifier.height(8.dp))
         Text(

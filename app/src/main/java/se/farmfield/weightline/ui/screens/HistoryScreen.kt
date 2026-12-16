@@ -419,7 +419,8 @@ fun HistoryScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Only dates with actual weigh-ins are compared; missing measurements are skipped. " +
+                            "Only dates after the forecast creation date with actual weigh-ins are compared; " +
+                                "the anchor/creation date and missing measurements are skipped. " +
                                 "The headline difference is shown only when today has a weigh-in. " +
                                 "Saved forecasts are preserved exactly as calculated.",
                             style = MaterialTheme.typography.labelSmall,

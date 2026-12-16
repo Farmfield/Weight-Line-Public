@@ -11,6 +11,7 @@ import se.farmfield.weightline.domain.ForecastModelEngine
 import se.farmfield.weightline.domain.PredictionScenario
 import se.farmfield.weightline.domain.WeightTrendEngine
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Captures immutable daily forecasts from the data-driven models. Planned/what-if scenarios are
@@ -26,15 +27,22 @@ class ForecastSnapshotRepository(
         today: LocalDate,
         horizonDays: Int = 30,
     ) = withContext(Dispatchers.IO) {
-        val weights = HealthDataMapper.weights(database.weightDao().all())
-        val bodies = HealthDataMapper.bodies(database.bodyMetricDao().all())
-        val nutrition = HealthDataMapper.nutrition(database.nutritionDao().all())
-        val activity = HealthDataMapper.activity(database.activityDao().all())
+        val recent = RecentHealthDataLoader.load(
+            database = database,
+            settings = settings,
+            today = today,
+            zone = ZoneId.systemDefault(),
+            days = 45L,
+        )
+        val weights = recent.weights
+        val bodies = recent.bodies
+        val nutrition = recent.nutrition
+        val activity = recent.activity
 
         val weightSummary = WeightTrendEngine.summary(settings, weights, today)
-        val currentWeight = weightSummary.currentKg ?: settings.fallbackWeightKg
+        val currentWeight = recent.latestWeight?.weightKg ?: weightSummary.currentKg ?: settings.fallbackWeightKg
         val earliest = DailyAggregation.earliestDay(weights, bodies, nutrition, activity)
-        val start = (earliest ?: today).coerceAtLeast(today.minusDays(45))
+        val start = (earliest ?: today.minusDays(45)).coerceAtLeast(today.minusDays(45))
         val daily = DailyAggregation.build(
             startDay = start,
             endDay = today,
@@ -59,6 +67,7 @@ class ForecastSnapshotRepository(
             today = today,
             plannedScenario = planned,
             horizonDays = horizonDays,
+            latestWeight = recent.latestWeight,
         )
         val series = listOfNotNull(forecast.trend, forecast.recentDeficit)
         if (series.isEmpty()) return@withContext

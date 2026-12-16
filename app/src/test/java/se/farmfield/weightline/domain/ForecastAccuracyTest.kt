@@ -29,8 +29,29 @@ class ForecastAccuracyTest {
         assertEquals(101.6, result.actualKg!!, 0.001)
         assertEquals(today, result.actualDate)
         assertEquals(-0.2, result.differenceKg!!, 0.001)
-        assertEquals(3, result.comparableDays)
-        assertEquals(0.133333, result.averageErrorKg!!, 0.001)
+        // The forecast creation date (offset zero anchor) is excluded from forward accuracy.
+        assertEquals(2, result.comparableDays)
+        assertEquals(0.15, result.averageErrorKg!!, 0.001)
+    }
+
+    @Test
+    fun forecastCreationDateMeasuredWeightIsExcludedFromForwardAccuracy() {
+        val creation = today.minusDays(2)
+        val points = listOf(
+            point(creation, 100.0),
+            point(creation.plusDays(1), 99.4),
+            point(creation.plusDays(2), 98.8),
+        )
+        val actual = mapOf(
+            creation to 100.0, // anchor error 0.0
+            creation.plusDays(1) to 100.0, // error 0.6
+            today to 99.7, // error 0.9
+        )
+        val result = ForecastAccuracyEngine.evaluate(points, actual, today)
+        // Anchor day error 0.0 kg is not part of forward accuracy: (0.6 + 0.9) / 2 = 0.75.
+        assertEquals(2, result.comparableDays)
+        assertEquals(0.75, result.averageErrorKg!!, 0.001)
+        assertEquals(-0.9, result.differenceKg!!, 0.001)
     }
 
     @Test
@@ -56,7 +77,8 @@ class ForecastAccuracyTest {
         val result = ForecastAccuracyEngine.evaluate(points, actual, today)
         assertNull(result.predictedTodayKg)
         assertNull(result.differenceKg)
-        assertEquals(2, result.comparableDays)
-        assertEquals(0.2, result.averageErrorKg!!, 0.001)
+        // The snapshot creation date is the anchor; only the later date is comparable.
+        assertEquals(1, result.comparableDays)
+        assertEquals(0.3, result.averageErrorKg!!, 0.001)
     }
 }

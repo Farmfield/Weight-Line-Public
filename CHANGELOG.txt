@@ -1,3 +1,92 @@
+Weight Line Public 1.0.1 - code review fixes
+
+Data integrity and reliability
+- H1: report evidence guard now requires supported in-period observations.
+  Date-only/metadata-only Daily rows, coverage counters (including the zero
+  counters always emitted by Health Bridge Public), unsupported Measurements
+  types, empty workout rows and empty lab rows are not evidence; measured zero
+  observations, nutrition-only observations and Zepp-only evidence still pass.
+- H2: Health Connect history is read in bounded windows, newest first, and each
+  successful window is persisted immediately. Activity reads use 31-day
+  windows; other categories split adaptively (newest half first) on the
+  per-request record-limit error, so large categories complete instead of
+  aborting forever. Older-range failures preserve recent cached data. Range
+  deletes are half-open [start,end).
+- H3/M6/M5: workbook selection, validation, forgetting and report generation
+  are serialized. Replacement is validate-before-commit (previous selection and
+  read permission are kept on invalid/deleted/unreadable candidates and only
+  released after a successful replacement). Generation captures an immutable
+  selection, is blocked while a file check is pending, and closes the race with
+  local fallback. Settings inspection and generation share one validation
+  routine covering Daily, present Measurements/Workouts headers and timezone
+  consistency.
+- H5/M8: unified report window contract. Dated notes and sleep/workout output
+  use [start,endExclusive) (a note on the exclusive end date is not a
+  completed-day observation). All-history start includes earlier Measurements,
+  Zepp workouts and sleep before notes/sleep filtering; missing-start Zepp
+  sleep 90-day fallback emits a coverage warning. Local fallback BMR is
+  included only inside the selected completed days, source-app counts are
+  scoped to selected completed days, and partial-energy intake is reported
+  separately from the complete-day paired energy balance.
+- M7: Zepp sleep fetch has explicit outcomes (success, empty, auth failure,
+  network failure, parse failure) and adds coverage warnings to the report;
+  cancellation is preserved.
+- L1: workbook validation cache reuses results when document metadata matches,
+  explicit Check again forces revalidation, generation always reads afresh.
+
+Calculation correctness
+- M1: forward forecast accuracy excludes the forecast creation date/anchor
+  point; only subsequent dates with actual weigh-ins count.
+- M2: shared ForecastAnchor resolves the latest allowed weigh-in independently
+  of the 45-day recent window; the dashboard, widget, saved forecast snapshots
+  and forecast models now agree even when the last weigh-in is older than 45
+  days.
+- M3: nutrition deduplication is deterministic and time-bounded, matching
+  mirrored records one-to-one across sources; repeated identical servings from
+  one source are preserved and input order cannot change the aggregate.
+- M4: exercise deduplication considers source, exercise type and interval
+  overlap (>=75% of the longer session plus start/end tolerances); distinct
+  adjacent short sessions and same-source sessions are preserved.
+- L5: report weight trend uses a sliding window; Zepp sleep reconciliation
+  builds date maps once; nutrition matching scans only a bounded time window.
+
+Performance and robustness
+- M9: encrypted report note loading/saving/deleting, ChatGPT session checks,
+  Zepp session load/save/clear and report archive operations run off the main
+  thread; UI callbacks show saving states.
+- L2: XLSX reader reads the ZIP central directory, enforces limits from it and
+  decompresses only workbook metadata, shared strings and requested worksheets,
+  verifying declared sizes and CRC-32. Unused sheets are never loaded.
+- L3: widget and saved forecast snapshot reads use time-bounded Room queries
+  plus one latest-weight query (including intervals overlapping the window
+  boundary) through RecentHealthDataLoader.
+- L4: Room invalidation during a refresh is held until the refresh completes,
+  producing one recalculation instead of one per category commit.
+- L6: shared ReportEvidence, ReportWindow, ForecastAnchor,
+  RecentHealthDataLoader, validation and bounded range components reduce
+  duplicated logic.
+- HistoryScreen accuracy note documents that the forecast creation date is
+  excluded from forward accuracy.
+
+Release readiness
+- Version 1.0.1 (versionCode 2). Existing public application id and data schema
+  unchanged; local debug-key upgrade retains preferences, selected file and
+  encrypted reports (tested on emulator).
+- H4: permanent release signing still requires your own keystore/secrets; no
+  key is stored in the repository. README now states the upgrade requirement
+  explicitly, and tools/verify-apk.ps1 accepts an optional
+  -ExpectedSignerSha256 check for a permanent certificate. CI release remains a
+  debug-signed sideload APK until a permanent release keystore is configured.
+
+Tests
+- Added unit tests for observation evidence, bounded range splitting/retention,
+  forecast anchor/accuracy, deterministic nutrition/session dedupe, shared
+  workbook validation, report window/notes/energy/BMR/source scoping, XLSX CRC
+  corruption, and Zepp sleep outcome warnings.
+- Added emulator/androidTest coverage: invalid replacement retains previous
+  selection, bounded Room data loader/overlap/old-weight forecast anchor,
+  prepared report/archive/PDF and async encrypted note save/delete.
+
 Weight Line Public 1.0.0 - first public edition
 
 First open-source release, based on the private Weight Line 2.1.6 codebase

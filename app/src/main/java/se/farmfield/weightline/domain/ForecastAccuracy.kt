@@ -16,6 +16,9 @@ data class ForecastAccuracy(
  * Compares a saved forecast with recorded weights. Missing weigh-ins are skipped; the
  * "actual" value for today falls back to the latest measurement before today and reports
  * its date.
+ *
+ * Forward accuracy excludes the forecast creation date: offset zero is the anchor weight
+ * already known when the forecast was generated, so including it would bias average error down.
  */
 object ForecastAccuracyEngine {
 
@@ -29,11 +32,14 @@ object ForecastAccuracyEngine {
             .filter { !it.key.isAfter(today) }
             .maxByOrNull { it.key }
         val actualForToday = actual[today]?.let { today to it } ?: latestActual?.let { it.key to it.value }
-        val comparable = points
-            .filter { !it.day.isAfter(today) }
-            .mapNotNull { point ->
-                actual[point.day]?.let { measured -> abs(point.weightKg - measured) }
-            }
+        val forecastStart = points.minOfOrNull { it.day }
+        val comparable = if (forecastStart == null) emptyList() else {
+            points
+                .filter { it.day.isAfter(forecastStart) && !it.day.isAfter(today) }
+                .mapNotNull { point ->
+                    actual[point.day]?.let { measured -> abs(point.weightKg - measured) }
+                }
+        }
         return ForecastAccuracy(
             predictedTodayKg = predictedToday,
             actualKg = actualForToday?.second,

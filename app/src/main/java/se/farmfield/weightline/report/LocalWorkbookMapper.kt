@@ -21,6 +21,13 @@ object LocalWorkbookMapper {
     /** Worksheet names needed to build a report. */
     val REPORT_SHEETS: Set<String> = setOf(DAILY, MEASUREMENTS, WORKOUTS)
 
+    /** Result of the shared validation used by Settings inspection and report generation. */
+    data class ValidatedWorkbook(
+        val sheets: List<String>,
+        val dailyRows: Int,
+        val zone: ZoneId,
+    )
+
     private fun checkInterrupted() {
         if (Thread.currentThread().isInterrupted) throw CancellationException()
     }
@@ -104,6 +111,33 @@ object LocalWorkbookMapper {
         return result
     }
 
+    /**
+     * Validates the sheets and headers that report generation requires and resolves the
+     * workbook timezone from Daily and Workouts. Inspection and generation both use this routine
+     * so Settings cannot report a workbook as valid that generation would later reject.
+     */
+    fun validate(workbook: XlsxWorkbook): ValidatedWorkbook {
+        val dailyRows = workbook.sheet(DAILY)
+            ?: throw ReportSourceException("Required Daily sheet is missing from the health workbook. No report was generated.")
+        if (dailyRows.isEmpty()) {
+            throw ReportSourceException("The Daily sheet is empty; expected a header row. No report was generated.")
+        }
+        if (dailyRows[0].none { it.trim() == "date" }) {
+            throw ReportSourceException("Daily has no date column. No report was generated.")
+        }
+        for ((sheet, dateColumn) in listOf(MEASUREMENTS to "local_date", WORKOUTS to "local_date")) {
+            val rows = workbook.sheet(sheet) ?: continue
+            if (rows.isEmpty()) {
+                throw ReportSourceException("The $sheet sheet is empty; expected a header row. No report was generated.")
+            }
+            if (rows[0].none { it.trim() == dateColumn }) {
+                throw ReportSourceException("$sheet has no $dateColumn column. No report was generated.")
+            }
+        }
+        val zone = resolveZone(workbook)
+        return ValidatedWorkbook(workbook.sheetNames, (dailyRows.size - 1).coerceAtLeast(0), zone)
+    }
+
     /** Builds the report input from parsed sheets with one frozen [end] date in [zone]. */
     fun map(
         workbook: XlsxWorkbook,
@@ -116,6 +150,7 @@ object LocalWorkbookMapper {
         labContext: JSONArray? = null,
         notes: String = "",
     ): LocalWorkbookData {
+        validate(workbook)
         val dailyRows = workbook.sheet(DAILY)
             ?: throw ReportSourceException("Required Daily sheet is missing from the health workbook. No report was generated.")
         val first = period.days?.let { end.minusDays(it * 2) }

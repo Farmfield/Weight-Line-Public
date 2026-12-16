@@ -199,6 +199,69 @@ class AggregationTest {
     }
 
     @Test
+    fun repeatedIdenticalServingsFromOneSourceArePreservedAndOrderIndependent() {
+        val singleFromA = nutrition("a", "one", minute = 1)
+        val firstFromB = nutrition("b1", "two", minute = 0)
+        val secondFromB = nutrition("b2", "two", minute = 2)
+        val records = listOf(singleFromA, firstFromB, secondFromB)
+        val deduped = DailyAggregation.dedupeNutrition(records)
+        assertEquals(2, deduped.size)
+        assertEquals(1_000.0, DailyAggregation.nutritionForDay(day, records, "")!!.kcal!!, 0.001)
+        val reversedRecords = listOf(secondFromB, singleFromA, firstFromB)
+        val reversed = DailyAggregation.dedupeNutrition(reversedRecords)
+        assertEquals(deduped.map { it.recordId }, reversed.map { it.recordId })
+        assertEquals(1_000.0, DailyAggregation.nutritionForDay(day, reversedRecords, "")!!.kcal!!, 0.001)
+    }
+
+    @Test
+    fun repeatedServingsFromTheOtherSourceAreAlsoPreserved() {
+        val firstFromA = nutrition("a1", "one", minute = 0)
+        val secondFromA = nutrition("a2", "one", minute = 2)
+        val singleFromB = nutrition("b", "two", minute = 1)
+        val records = listOf(firstFromA, secondFromA, singleFromB)
+        assertEquals(2, DailyAggregation.dedupeNutrition(records).size)
+        assertEquals(2, DailyAggregation.dedupeNutrition(records.reversed()).size)
+        assertEquals(1_000.0, DailyAggregation.nutritionForDay(day, records.reversed(), "")!!.kcal!!, 0.001)
+    }
+
+    @Test
+    fun mirroredSessionsWithLowOverlapAreNotDeduplicated() {
+        val a = activity("a", ActivityType.EXERCISE, "one", 1.0, startMinute = 0, durationMinutes = 3)
+        val b = activity("b", ActivityType.EXERCISE, "two", 1.0, startMinute = 1, durationMinutes = 3)
+        val daily = DailyAggregation.activityForDay(day, listOf(a, b), "", 100.0)
+        assertEquals(2, daily.exerciseSessions)
+        assertEquals(6.0, daily.exerciseMinutes!!, 0.001)
+    }
+
+    @Test
+    fun adjacentShortSessionsFromDifferentSourcesAreBothRetained() {
+        val a = activity("a", ActivityType.EXERCISE, "one", 1.0, startMinute = 0, durationMinutes = 2)
+        val b = activity("b", ActivityType.EXERCISE, "two", 1.0, startMinute = 2, durationMinutes = 2)
+        val daily = DailyAggregation.activityForDay(day, listOf(a, b), "", 100.0)
+        assertEquals(2, daily.exerciseSessions)
+        assertEquals(4.0, daily.exerciseMinutes!!, 0.001)
+    }
+
+    @Test
+    fun differentExerciseTypesAtTheSameTimeAreBothRetained() {
+        val a = activity("a", ActivityType.EXERCISE, "one", 1.0, startMinute = 0, durationMinutes = 30)
+        val b = activity("b", ActivityType.EXERCISE, "two", 1.0, startMinute = 0, durationMinutes = 30)
+            .copy(exerciseType = 2)
+        val daily = DailyAggregation.activityForDay(day, listOf(a, b), "", 100.0)
+        assertEquals(2, daily.exerciseSessions)
+        assertEquals(60.0, daily.exerciseMinutes!!, 0.001)
+    }
+
+    @Test
+    fun sameSourceOverlappingSessionsArePreserved() {
+        val a = activity("a", ActivityType.EXERCISE, "one", 1.0, startMinute = 0, durationMinutes = 30)
+        val b = activity("b", ActivityType.EXERCISE, "one", 1.0, startMinute = 0, durationMinutes = 30)
+        val daily = DailyAggregation.activityForDay(day, listOf(a, b), "", 100.0)
+        assertEquals(2, daily.exerciseSessions)
+        assertEquals(60.0, daily.exerciseMinutes!!, 0.001)
+    }
+
+    @Test
     fun energyForDayLeavesIncompleteBalanceNull() {
         val item = DailyAggregate(
             day = day,

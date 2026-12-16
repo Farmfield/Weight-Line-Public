@@ -100,6 +100,7 @@ object ForecastModelEngine {
         trendLookbackDays: Int = 14,
         recentLookbackDays: Int = 14,
         recentMaxDays: Int = 7,
+        latestWeight: DailyWeight? = null,
     ): ForecastSet {
         val horizon = horizonDays.coerceIn(1, 730)
         val trendDays = trendLookbackDays.coerceIn(2, 60)
@@ -107,7 +108,10 @@ object ForecastModelEngine {
         val weights = daily.mapNotNull { item ->
             item.weight?.let { DailyWeight(it.day, it.weightKg, it.source, it.time) }
         }
-        val latest = weights.filter { !it.day.isAfter(today) }.maxByOrNull { it.day }
+        // The explicit anchor resolution includes weigh-ins older than the limited recent
+        // window so the dashboard, widget and saved snapshots cannot disagree.
+        val latest = latestWeight?.takeIf { !it.day.isAfter(today) }
+            ?: weights.filter { !it.day.isAfter(today) }.maxByOrNull { it.day }
         val sevenDayValues = (0..6).mapNotNull { offset ->
             weights.firstOrNull { it.day == today.minusDays(offset.toLong()) }?.weightKg
         }

@@ -69,12 +69,12 @@ class HealthRecordBuilderTest {
     fun onlyInPeriodRowsCountAsReportEvidence() {
         val emptyDaily = rows(listOf("date", "sleep_min"))
         val oldWorkout = rows(
-            listOf("local_date", "record_id", "activity"),
-            listOf("2026-12-01", "w1", "walking"),
+            listOf("local_date", "record_id", "activity", "elapsed_min"),
+            listOf("2026-12-01", "w1", "walking", 30.0),
         )
         val currentWorkout = rows(
-            listOf("local_date", "record_id", "activity"),
-            listOf("2026-12-12", "w2", "walking"),
+            listOf("local_date", "record_id", "activity", "elapsed_min"),
+            listOf("2026-12-12", "w2", "walking", 30.0),
         )
         fun build(workouts: JSONArray) = HealthRecordBuilder.build(
             LocalWorkbookData(
@@ -178,6 +178,34 @@ class HealthRecordBuilderTest {
         val snapshot = HealthRecordBuilder.build(data(daily()), ReportPeriod.ONE_MONTH, end)
         assertEquals(end.minusDays(30), snapshot.start)
         assertEquals("Europe/Stockholm", snapshot.zone.id)
+    }
+
+    @Test
+    fun allHistoryStartCoversEarlierMeasurements() {
+        val daily = rows(
+            listOf("date", "sleep_min", "timezone"),
+            listOf("2026-12-12", 420, "Europe/Stockholm"),
+        )
+        val measurements = rows(
+            listOf("record_id", "type", "local_date", "start_utc", "end_utc", "sleep_min", "sleep_session_min"),
+            listOf("sleepOld", "sleep", "2026-11-20", "2026-11-19T22:30:00Z", "2026-11-20T06:00:00Z", 450, 450),
+        )
+        val snapshot = HealthRecordBuilder.build(
+            LocalWorkbookData(
+                daily = daily,
+                workouts = rows(listOf("local_date")),
+                measurements = measurements,
+                title = "Health Bridge.xlsx",
+                modified = "",
+                zoneId = "Europe/Stockholm",
+                endDate = LocalDate.parse("2026-12-13"),
+            ),
+            ReportPeriod.ALL,
+        )
+        assertEquals(LocalDate.parse("2026-11-20"), snapshot.start)
+        assertEquals(1, snapshot.days)
+        assertTrue(snapshot.summary.contains("2026-11-19T22:30:00Z"))
+        assertTrue(snapshot.hasEvidence)
     }
 
     @Test

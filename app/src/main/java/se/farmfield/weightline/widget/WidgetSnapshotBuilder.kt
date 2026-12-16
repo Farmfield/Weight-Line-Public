@@ -1,7 +1,7 @@
 package se.farmfield.weightline.widget
 
 import android.content.Context
-import se.farmfield.weightline.data.HealthDataMapper
+import se.farmfield.weightline.data.RecentHealthDataLoader
 import se.farmfield.weightline.WeightlineApplication
 import se.farmfield.weightline.domain.DailyActivity
 import se.farmfield.weightline.domain.DailyAggregate
@@ -29,15 +29,22 @@ object WidgetSnapshotBuilder {
         val now = Instant.now()
         val today = now.atZone(zone).toLocalDate()
 
-        val weights = HealthDataMapper.weights(database.weightDao().all())
-        val bodies = HealthDataMapper.bodies(database.bodyMetricDao().all())
-        val nutrition = HealthDataMapper.nutrition(database.nutritionDao().all())
-        val activity = HealthDataMapper.activity(database.activityDao().all())
+        val recent = RecentHealthDataLoader.load(
+            database = database,
+            settings = settings,
+            today = today,
+            zone = zone,
+            days = 45L,
+        )
+        val weights = recent.weights
+        val bodies = recent.bodies
+        val nutrition = recent.nutrition
+        val activity = recent.activity
 
         val weightSummary = WeightTrendEngine.summary(settings, weights, today)
-        val currentWeight = weightSummary.currentKg ?: settings.fallbackWeightKg
+        val currentWeight = recent.latestWeight?.weightKg ?: weightSummary.currentKg ?: settings.fallbackWeightKg
         val earliest = DailyAggregation.earliestDay(weights, bodies, nutrition, activity)
-        val start = (earliest ?: today).coerceAtLeast(today.minusDays(45))
+        val start = (earliest ?: today.minusDays(45)).coerceAtLeast(today.minusDays(45))
         val daily = DailyAggregation.build(
             startDay = start,
             endDay = today,
@@ -77,6 +84,7 @@ object WidgetSnapshotBuilder {
             today = today,
             plannedScenario = plannedForWidget,
             horizonDays = 14,
+            latestWeight = recent.latestWeight,
         )
         val trend = forecastSet.trend
         val forecast = trend?.toPredictionResult()

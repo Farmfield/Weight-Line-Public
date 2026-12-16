@@ -85,7 +85,7 @@ fun ReportScreen(
     reportState: ReportUiState,
     onPeriodSelected: (ReportPeriod) -> Unit,
     onOpenNotes: () -> Unit,
-    onSaveNote: (String?, LocalDate?, String) -> Boolean,
+    onSaveNote: (String?, LocalDate?, String, (Boolean) -> Unit) -> Unit,
     onGenerate: (ReportKind, String?) -> Unit,
     onCancel: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -99,11 +99,22 @@ fun ReportScreen(
     }
     var quickNote by remember { mutableStateOf("") }
     var quickNoteFocused by remember { mutableStateOf(false) }
-    fun saveQuickNote(): Boolean {
-        if (quickNote.isBlank()) return true
-        val saved = onSaveNote(null, LocalDate.now(), quickNote)
-        if (saved) quickNote = ""
-        return saved
+    var savingQuickNote by remember { mutableStateOf(false) }
+    fun generateWithQuickNote(kind: ReportKind) {
+        if (savingQuickNote) return
+        val draft = quickNote.trim()
+        if (draft.isBlank()) {
+            onGenerate(kind, null)
+            return
+        }
+        savingQuickNote = true
+        onSaveNote(null, LocalDate.now(), draft) { saved ->
+            savingQuickNote = false
+            if (saved) {
+                quickNote = ""
+                onGenerate(kind, draft)
+            }
+        }
     }
 
     LaunchedEffect(reportState.newReportId) {
@@ -138,7 +149,7 @@ fun ReportScreen(
                 )
             }
 
-            if (!reportState.signedIn) {
+            if (reportState.initialized && !reportState.signedIn) {
                 item {
                     SectionCard(
                         title = "ChatGPT not connected",
@@ -181,12 +192,13 @@ fun ReportScreen(
                     } else {
                         "Connect Zepp in Settings to enrich the cardio assessment."
                     }
+                    val failedReplacement = localFile.error?.let { "The last file change failed: $it The previous health file remains selected. " }.orEmpty()
                     Text(
                         text = when {
                             localFile.selected && localFile.checking ->
                                 "Checking the selected local health file… $zeppNote"
                             localFile.selected && localFile.valid ->
-                                "Both reports read ${localFile.name.ifBlank { "the local health file" }} " +
+                                "${failedReplacement}Both reports read ${localFile.name.ifBlank { "the local health file" }} " +
                                     "(Health Bridge Public workbook: Daily, Measurements and Workouts) and your local notes " +
                                     "for the selected period. Labs, lab context and shared notes are unavailable in the " +
                                     "public workbook. $zeppNote"
@@ -233,28 +245,24 @@ fun ReportScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(8.dp))
+                    val canGenerate = !reportState.busy && reportState.initialized && reportState.signedIn &&
+                        !reportState.localFile.checking && !savingQuickNote
                     Button(
-                        onClick = {
-                            val draft = quickNote.trim()
-                            if (saveQuickNote()) onGenerate(ReportKind.HEALTH, draft.ifBlank { null })
-                        },
-                        enabled = !reportState.busy && reportState.signedIn,
+                        onClick = { generateWithQuickNote(ReportKind.HEALTH) },
+                        enabled = canGenerate,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Generate health report")
+                        Text(if (savingQuickNote) "Saving note…" else "Generate health report")
                     }
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(
-                        onClick = {
-                            val draft = quickNote.trim()
-                            if (saveQuickNote()) onGenerate(ReportKind.WEIGHT, draft.ifBlank { null })
-                        },
-                        enabled = !reportState.busy && reportState.signedIn,
+                        onClick = { generateWithQuickNote(ReportKind.WEIGHT) },
+                        enabled = canGenerate,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Generate weight report")
                     }
-                    if (!reportState.signedIn) {
+                    if (reportState.initialized && !reportState.signedIn) {
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = "Connect ChatGPT in Settings to enable report generation.",

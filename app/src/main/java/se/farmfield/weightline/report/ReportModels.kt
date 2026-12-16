@@ -82,11 +82,16 @@ object ReportChartDates {
 }
 
 object ReportNoteFormatter {
-    /** Dated notes belong only to periods containing their event date; ongoing notes always apply. */
+    /**
+     * Ongoing notes always apply. Ordinary dated notes belong only to the completed-day
+     * window [start, endExclusive); a note dated on the exclusive end date (today) is current
+     * context supplied separately as the quick note, not a completed-day observation.
+     */
     fun forPeriod(notes: List<ReportNote>, start: LocalDate?, endExclusive: LocalDate): List<ReportNote> =
         notes.filter { note ->
-            note.date == null ||
-                (!note.date.isAfter(endExclusive) && (start == null || !note.date.isBefore(start)))
+            val date = note.date
+            date == null ||
+                (date.isBefore(endExclusive) && (start == null || !date.isBefore(start)))
         }
 
     fun format(notes: List<ReportNote>): String =

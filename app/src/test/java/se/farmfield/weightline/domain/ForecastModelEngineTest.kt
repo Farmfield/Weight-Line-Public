@@ -166,6 +166,63 @@ class ForecastModelEngineTest {
     }
 
     @Test
+    fun explicitLatestWeightAnchorsModelsWhenRecentWindowHasNoWeighIn() {
+        val recent = (0 until 20).map { offset ->
+            aggregate(
+                day = today.minusDays(19L - offset),
+                weightKg = null,
+                intakeKcal = 1_800.0,
+                activeKcal = 300.0,
+            )
+        }
+        val oldDay = today.minusDays(60)
+        val oldWeight = DailyWeight(
+            day = oldDay,
+            weightKg = 102.4,
+            source = "scale",
+            time = oldDay.atTime(8, 0).toInstant(java.time.ZoneOffset.UTC),
+        )
+        val forecast = ForecastModelEngine.build(
+            daily = recent,
+            settings = settings,
+            today = today,
+            plannedScenario = plan,
+            horizonDays = 14,
+            latestWeight = oldWeight,
+        )
+        assertEquals(102.4, forecast.start.latestWeightKg!!, 0.001)
+        assertEquals(102.4, forecast.start.anchorWeightKg, 0.001)
+        assertEquals(oldDay, forecast.start.latestWeightDate)
+        assertNotNull(forecast.recentDeficit)
+        assertEquals(102.4, forecast.recentDeficit!!.startWeightKg, 0.001)
+        assertEquals(102.4, forecast.planned.startWeightKg, 0.001)
+    }
+
+    @Test
+    fun forecastAnchorUsesLatestEligibleWeighInAndPreferredSource() {
+        val oldDay = today.minusDays(60)
+        val yesterday = today.minusDays(1)
+        val weights = listOf(
+            WeighIn(
+                "old", oldDay.atTime(8, 0).toInstant(java.time.ZoneOffset.UTC),
+                oldDay, 105.0, "a",
+            ),
+            WeighIn(
+                "yesterday", yesterday.atTime(8, 0).toInstant(java.time.ZoneOffset.UTC),
+                yesterday, 101.0, "a",
+            ),
+            WeighIn(
+                "today", today.atTime(8, 0).toInstant(java.time.ZoneOffset.UTC),
+                today, 99.0, "b",
+            ),
+        )
+        assertEquals(99.0, ForecastAnchor.latestDailyWeight(weights, "", today)!!.weightKg, 0.001)
+        assertEquals(101.0, ForecastAnchor.latestDailyWeight(weights, "a", today)!!.weightKg, 0.001)
+        assertEquals(105.0, ForecastAnchor.latestDailyWeight(weights, "a", today.minusDays(2))!!.weightKg, 0.001)
+        assertNull(ForecastAnchor.latestDailyWeight(weights, "missing", today))
+    }
+
+    @Test
     fun noForecastPointsBeforeToday() {
         val forecast = ForecastModelEngine.build(
             daily = linearDays(),

@@ -141,7 +141,7 @@ object ReportPrompt {
                     "period must not be ignored. An 'Ongoing' note applies to every report and should " +
                     "inform the interpretation without being tied to one date. Respect sensory and " +
                     "practical constraints, avoid repeating dismissed advice, and do not infer " +
-                    "diagnoses from preferences.\n"
+                    "diagnoses from preferences. A note labelled Current is today's quick context, not a completed-day observation.\n"
             )
             append(
                 "End with a short 'Notes suggestion' section only if there is a specific enduring user " +

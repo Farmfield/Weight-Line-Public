@@ -2,6 +2,7 @@ package se.farmfield.weightline.report
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
@@ -10,7 +11,7 @@ class ReportNoteTest {
         ReportNote(id = date ?: "ongoing", date = date?.let(LocalDate::parse), text = text)
 
     @Test
-    fun onlyNotesDatedInsideTheReportPeriodAreIncluded() {
+    fun onlyNotesDatedInsideTheCompletedReportWindowAreIncluded() {
         val notes = listOf(
             note(null, "I keep walks under 30 minutes"),
             note("2026-10-01", "sick weekend"),
@@ -23,10 +24,12 @@ class ReportNoteTest {
             LocalDate.parse("2026-11-29"),
             LocalDate.parse("2026-12-13"),
         )
-        assertEquals(listOf(null, "2026-12-03", "2026-12-13"), oneWeek.map { it.date?.toString() })
+        // 2026-12-13 is the exclusive end date (today), not a completed-day observation.
+        assertEquals(listOf(null, "2026-12-03"), oneWeek.map { it.date?.toString() })
 
         val all = ReportNoteFormatter.forPeriod(notes, null, LocalDate.parse("2026-12-13"))
-        assertEquals(5, all.size)
+        assertEquals(4, all.size)
+        assertTrue(all.none { it.date == LocalDate.parse("2026-12-13") })
 
         val beforeDecember = ReportNoteFormatter.forPeriod(
             notes,

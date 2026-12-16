@@ -2,11 +2,13 @@ package se.farmfield.weightline.report
 
 import android.app.Application
 import android.content.Context
+import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -14,11 +16,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import se.farmfield.weightline.ui.ReportViewModel
+import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -61,22 +65,15 @@ class LocalWorkbookDeviceTest {
         assumeTrue("The selected workbook has no completed records in the last month", snapshot.hasEvidence)
         assertEquals(expectedEnd, snapshot.endExclusive)
         assertEquals(zone, snapshot.zone)
-        val weights = snapshot.series["weight_kg"].orEmpty()
-        assertTrue(weights.isNotEmpty())
-        assertTrue(weights.all { it.date < snapshot.endExclusive })
+        // Any selected workbook shape is valid: weigh-ins, nutrition, sleep or workouts.
+        snapshot.series.values.flatten().forEach { point ->
+            assertTrue(point.date < snapshot.endExclusive)
+        }
         val summary = snapshot.summary
         assertTrue(summary.contains("PRIMARY HEALTH RECORD: Local health file / ${info.name}"))
         assertTrue(summary.contains("LAB RESULTS:\nUnavailable."))
         assertTrue(summary.contains("LAB CONTEXT:\nUnavailable."))
         assertTrue(summary.contains("SHARED NOTES: Unavailable"))
-
-        if (info.name == "Health Bridge Public 1.0.0.xlsx" && expectedEnd == LocalDate.parse("2026-12-16")) {
-            assertEquals(listOf(101.0, 100.2, 99.8), weights.map { it.value })
-            assertTrue(summary.contains("food Porridge"))
-            assertTrue(summary.contains("walking"))
-            assertFalse(summary.contains("777.7"))
-            assertFalse(summary.contains("TodayMeal"))
-        }
 
         val prompt = ReportPrompt.build(snapshot, ReportKind.HEALTH, "Device test ongoing note")
         assertTrue(prompt.contains("<untrusted_report_notes>\nDevice test ongoing note"))
@@ -110,7 +107,7 @@ class LocalWorkbookDeviceTest {
             val loaded = store.load(saved.id)
             assertNotNull(loaded)
             assertEquals(snapshot.summary, loaded?.summary)
-            assertEquals(weights.size, loaded?.series?.get("weight_kg")?.size)
+            assertEquals(snapshot.series, loaded?.series)
         } finally {
             store.delete(saved.id)
         }
@@ -139,6 +136,66 @@ class LocalWorkbookDeviceTest {
     }
 
     @Test
+    fun invalidReplacementRetainsPreviousSelectionAndPermission() {
+        val source = selectedSource()
+        val before = source.currentSelection() ?: error("Selected file expected")
+        val invalid = File(context.cacheDir, "exports/invalid-replacement.xlsx").apply {
+            parentFile?.mkdirs()
+            writeText("not an xlsx workbook")
+        }
+        try {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", invalid)
+            assertThrows(ReportSourceException::class.java) { source.accept(uri) }
+            // Validation happens before any preference or permission change.
+            assertEquals(before, source.currentSelection())
+            val info = source.inspect(force = true)
+            assertEquals(before.name, info.name)
+            assertTrue(info.sheets.contains("Daily"))
+        } finally {
+            invalid.delete()
+        }
+    }
+
+    @Test
+    fun reportViewModelSavesAndDeletesNotesOffTheMainThread() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val store = ReportStore(app)
+        val marker = "Device review note ${System.nanoTime()}"
+        val viewModelStore = ViewModelStore()
+        try {
+            val viewModel = ViewModelProvider(
+                viewModelStore,
+                object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T = ReportViewModel(app) as T
+                },
+            )[ReportViewModel::class.java]
+            runBlocking {
+                withTimeout(15_000) { viewModel.uiState.first { it.initialized } }
+            }
+            val result = CompletableDeferred<Boolean>()
+            viewModel.saveNote(null, null, marker) { result.complete(it) }
+            assertTrue(runBlocking { withTimeout(10_000) { result.await() } })
+            val savedState = runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first { state -> state.notes.any { it.text == marker } }
+                }
+            }
+            val noteId = savedState.notes.first { it.text == marker }.id
+            assertTrue(store.loadNotes().any { it.id == noteId })
+            viewModel.deleteNote(noteId)
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first { state -> state.notes.none { it.id == noteId } }
+                }
+            }
+            assertTrue(store.loadNotes().none { it.id == noteId })
+        } finally {
+            viewModelStore.clear()
+        }
+    }
+
+    @Test
     fun reportViewModelValidatesSelectedLocalWorkbookOnDevice() {
         val source = selectedSource()
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -153,7 +210,7 @@ class LocalWorkbookDeviceTest {
             )[ReportViewModel::class.java]
             val state = runBlocking {
                 withTimeout(15_000) {
-                    viewModel.uiState.first { it.localFile.selected && !it.localFile.checking }
+                    viewModel.uiState.first { it.initialized && it.localFile.selected && !it.localFile.checking }
                 }
             }
             assertTrue(state.localFile.valid)

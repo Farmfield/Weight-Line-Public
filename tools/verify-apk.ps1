@@ -1,7 +1,8 @@
 param(
     [string]$Apk = "app/build/outputs/apk/debug/app-debug.apk",
     [string]$Package = "se.farmfield.weightline.public",
-    [string]$Label = "Weight Line Public"
+    [string]$Label = "Weight Line Public",
+    [string]$ExpectedSignerSha256 = ""
 )
 $ErrorActionPreference = 'Stop'
 $isWindowsHost = ($env:OS -eq 'Windows_NT')
@@ -98,6 +99,10 @@ if ($LASTEXITCODE -ne 0) { throw "APK signature verification failed: $($signatur
 $signature = ($signatureOutput | ForEach-Object { "$_" }) -join "`n"
 if ($signature -notmatch 'Verifies') { throw 'apksigner did not confirm the signature.' }
 $signerMatch = [regex]::Match($signature, 'Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]+)')
+$signerSha256 = if ($signerMatch.Success) { $signerMatch.Groups[1].Value.ToLowerInvariant() } else { '' }
+if (![string]::IsNullOrWhiteSpace($ExpectedSignerSha256) -and $signerSha256 -ne $ExpectedSignerSha256.Trim().ToLowerInvariant()) {
+    throw "APK signer certificate '$signerSha256' does not match expected permanent signer '$ExpectedSignerSha256'."
+}
 
 [PSCustomObject]@{
     Package = $Package
@@ -112,5 +117,5 @@ $signerMatch = [regex]::Match($signature, 'Signer #1 certificate SHA-256 digest:
     Bytes = (Get-Item -LiteralPath $apkPath).Length
     SHA256 = (Get-FileHash -LiteralPath $apkPath -Algorithm SHA256).Hash.ToLowerInvariant()
     SignatureVerified = $true
-    SignerSha256 = if ($signerMatch.Success) { $signerMatch.Groups[1].Value.ToLowerInvariant() } else { '' }
+    SignerSha256 = $signerSha256
 } | ConvertTo-Json

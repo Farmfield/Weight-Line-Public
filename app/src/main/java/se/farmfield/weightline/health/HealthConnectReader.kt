@@ -39,6 +39,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
+/** The per-request safety limit was reached with more pages remaining; callers split the range. */
+class RecordLimitExceededException(message: String) : Exception(message)
+
 /**
  * Read-only Health Connect bridge. The platform API is used so that the existing Health Bridge
  * integration remains untouched and no extra background service is introduced.
@@ -235,8 +238,8 @@ class HealthConnectReader(
             if (records.size >= MAX_RECORDS_PER_TYPE) {
                 // Abort with an explicit error rather than silently returning a partial window.
                 // The repository keeps the previous cache when a category read fails.
-                throw IllegalStateException(
-                    "Health Connect returned more than $MAX_RECORDS_PER_TYPE records for this type; reduce the backfill window."
+                throw RecordLimitExceededException(
+                    "Health Connect returned more than $MAX_RECORDS_PER_TYPE records for this type; split the backfill window."
                 )
             }
         }

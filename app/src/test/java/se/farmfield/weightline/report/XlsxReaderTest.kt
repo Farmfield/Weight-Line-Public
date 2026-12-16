@@ -262,6 +262,22 @@ class XlsxReaderTest {
     }
 
     @Test
+    fun corruptCompressedEntryFailsCrcOrSizeCheck() {
+        val raw = XlsxTestSupport.zipStrings(
+            listOf(
+                "xl/workbook.xml" to XlsxTestSupport.workbookXml(listOf("Daily")),
+                "xl/_rels/workbook.xml.rels" to XlsxTestSupport.relsXml(1),
+                "xl/worksheets/sheet1.xml" to sheetXml("""<row r="1"><c r="A1" t="inlineStr"><is><t>date</t></is></c></row>"""),
+            )
+        )
+        val corrupted = raw.copyOf()
+        // First local entry: 30-byte header + 15-byte name; flip a compressed payload byte.
+        corrupted[46] = (corrupted[46].toInt() xor 0xFF).toByte()
+        val error = assertThrows(XlsxException::class.java) { XlsxReader.read(corrupted) }
+        assertTrue(error.message!!.contains("corrupt or truncated"))
+    }
+
+    @Test
     fun xlsxMimeIsStandard() {
         assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", XlsxReader.MIME)
         assertFalse(XlsxReader.MIME.contains("text/"))
