@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="app_background">#0F1012</color>
+    <color name="ic_launcher_background">#E85B25</color>
+    <color name="widget_surface">#191B1E</color>
+    <color name="widget_surface_alt">#23262A</color>
+    <color name="widget_text_primary">#F3F5F6</color>
+    <color name="widget_text_secondary">#A2ABB1</color>
+    <color name="widget_outline">#30343A</color>
+    <color name="widget_teal">#2DD4BF</color>
+    <color name="widget_teal_soft">#114B45</color>
+    <color name="widget_mint">#6EE7B7</color>
+    <color name="widget_purple">#A78BFA</color>
+    <color name="widget_blue">#38BDF8</color>
+    <color name="widget_orange">#FB923C</color>
+    <color name="widget_track">#2C3035</color>
+    <color name="widget_warning">#FBBF24</color>
+</resources>

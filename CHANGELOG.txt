@@ -1,0 +1,71 @@
+Weight Line Public 1.0.0 - first public edition
+
+First open-source release, based on the private Weight Line 2.1.6 codebase
+(commit 20ae123) as a separate app with a local health workbook and no
+Google Cloud, Google Drive, Google Sheets or Google account dependency.
+
+Identity
+- New application id se.farmfield.weightline.public and label "Weight Line
+  Public" so the public app can coexist with the private se.farmfield.weightline
+  install. Namespace, launcher icon and class structure stay the same.
+  Version 1.0.0 (versionCode 1). Fresh git history; MIT LICENSE, public
+  README, CHANGELOG, CI/release workflows and updated tools/verify-apk.ps1.
+- Updated app name, widget labels, Health Connect rationale, PDF footer and
+  share chooser text, ChatGPT sign-in browser hints/instructions, Meal Log
+  text, and the Health Bridge allow-list/query target
+  (se.farmfield.healthbridge.public).
+- Removed legacy app-name leftovers from user-facing text and renamed local
+  preference/Keystore names to neutral weightline* names.
+
+Local health file instead of Google Drive/Sheets
+- Removed Google Drive/Sheets authorization, the hosted API read source, the
+  Google Play services auth dependency, OAuth scope/identity calls, personal
+  workbook/folder identifiers and the Drive connection UI/state.
+- Weight Line Public reads the compiled health record from the local .xlsx
+  written by Health Bridge Public (Farmfield/Health-Bridge-Public). The user
+  chooses the file once with Android's Storage Access Framework
+  (ACTION_OPEN_DOCUMENT, .xlsx MIME); only read access is persisted and the
+  workbook is never opened for writing or modified. The selected URI and
+  display name live in Weight Line Public's own preferences.
+- Added a dependency-free XLSX reader (ZIP + OOXML via standard SAX, no Apache
+  POI): locates sheets through xl/workbook.xml and relationships, supports
+  inline and shared strings (including rich-text runs), numbers, booleans,
+  error/formula values, empty and sparse cells, XML entities, relative and
+  absolute sheet targets, with bounded entry/entry-size/row/column limits and
+  clear errors for corrupt, truncated, incomplete or oversized archives.
+- Settings now shows a "Local health file" card: Choose/Change file, Forget
+  file, Check again, file name, last modified time, validation status (Daily
+  sheet found, sheet count, daily row count, workbook timezone) or a clear
+  error.
+- Report generation reads Daily, Measurements and Workouts from the chosen
+  workbook; Weekly and Read Me are ignored. The workbook timezone column
+  resolves the zone (falling back to the device zone), LocalDate.now(zone) is
+  frozen once as the report window, today is excluded, and Daily filter
+  semantics match the private prefetch/comparison-window behaviour. Labs, lab
+  context and shared cloud notes are explicitly marked unavailable and never
+  invented; local dated/ongoing report notes still apply.
+- If a file is chosen but missing, unreadable, permission-revoked or invalid,
+  generation stops with a clear error instead of silently falling back. With
+  no file chosen, the existing local Health Connect cache fallback remains and
+  states that sleep, vitals, labs, lab context and shared notes are unavailable.
+- Renamed report classes to neutral names: LocalWorkbookReportSource,
+  LocalWorkbookMapper, LocalWorkbookData, HealthRecordBuilder and
+  HealthRecordSnapshot. Report prompt/tone, charts, encrypted archive, PDF
+  export, widget UX and calculations keep private 2.1.6 parity.
+
+Scrubbing, verification and tests
+- Excluded private helper scripts, review notes, logs, screenshots, databases,
+  APKs, local tooling and build caches from the public repository.
+- Removed the live Google authorization probe test and the live Sheets fixture
+  test. Added unit tests for the XLSX reader (sheet lookup, inline/shared
+  strings, numbers, booleans, sparse/empty cells, entity decoding, corrupt/
+  missing zip, limits), workbook-to-snapshot mapping against Health Bridge
+  Public column semantics (including today exclusion, timezone and evidence
+  guard), public unavailability of labs/shared notes, and local-file read
+  bounding/error messages. Kept archive, PDF, Zepp session and env-gated live
+  Zepp fixture tests.
+- tools/verify-apk.ps1 checks the public package id, label, version, SDK
+  levels, signature and universal ABI coverage. Because Compose/DataStore
+  bundle two small AndroidX native helper libraries, the check allows only
+  libandroidx.graphics.path.so and libdatastore_shared_counter.so and requires
+  all four ABIs in the single universal APK (no ABI splits, no app native code).

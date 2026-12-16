@@ -1,0 +1,21 @@
+.gradle/
+**/build/
+local.properties
+*.log
+*.bak
+*.jks
+*.keystore
+keystore.properties
+
+.kotlin/
+.idea/
+*.iml
+
+# Local screenshots, UI dumps, device databases and scratch files
+/*.png
+/*.xml
+/emulator-db/
+/phone-db/
+
+# Local APK staging
+/dist/

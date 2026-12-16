@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Weight Line Public</string>
+    <string name="widget_name">Weight Line Public overview</string>
+    <string name="widget_description">Weight, calories, macros and a short forecast. Manual refresh only.</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_tap_to_open">Open Weight Line Public</string>
+    <string name="rationale_title">Health data in Weight Line Public</string>
+    <string name="rationale_body">Weight Line Public reads nutrition, weight, body composition and activity data from Health Connect so it can show your energy balance, weight trend and a local forecast. It never writes Health Connect records. All calculations and history stay on this device. The optional Report page reads the local Health Bridge Public .xlsx workbook you choose (read-only) and sends a prepared health summary to OpenAI only when you tap Generate; no health page uploads anything. You can revoke Health Connect access at any time in Health Connect settings, and forget the chosen health file in Settings.</string>
+    <string name="close">Close</string>
+</resources>
