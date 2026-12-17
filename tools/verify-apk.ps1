@@ -35,7 +35,12 @@ function Find-SdkRoot {
 $sdkRoot = Find-SdkRoot
 $buildToolsRoot = Join-Path $sdkRoot 'build-tools'
 if (!(Test-Path -LiteralPath $buildToolsRoot)) { throw "Android build-tools not found under $sdkRoot." }
-$buildTools = Get-ChildItem -LiteralPath $buildToolsRoot -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+$preferredBuildTools = Join-Path $buildToolsRoot '35.0.0'
+$buildTools = if (Test-Path -LiteralPath $preferredBuildTools) {
+    Get-Item -LiteralPath $preferredBuildTools
+} else {
+    Get-ChildItem -LiteralPath $buildToolsRoot -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+}
 if (!$buildTools) { throw 'Android build tools not found.' }
 
 function Resolve-Tool([string]$base) {
@@ -96,12 +101,28 @@ try {
 
 $signatureOutput = & $apksigner verify --verbose --print-certs $apkPath 2>&1
 if ($LASTEXITCODE -ne 0) { throw "APK signature verification failed: $($signatureOutput -join ' ')" }
-$signature = ($signatureOutput | ForEach-Object { "$_" }) -join "`n"
+$signatureLines = @($signatureOutput | ForEach-Object { "$_" })
+$signature = $signatureLines -join "`n"
 if ($signature -notmatch 'Verifies') { throw 'apksigner did not confirm the signature.' }
-$signerMatch = [regex]::Match($signature, 'Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]+)')
-$signerSha256 = if ($signerMatch.Success) { $signerMatch.Groups[1].Value.ToLowerInvariant() } else { '' }
+$signerSha256 = ''
+foreach ($line in $signatureLines) {
+    if ($line -match '(?i)certificate.*sha[-\s]?256.*digest') {
+        $parts = $line -split ':', 2
+        if ($parts.Count -eq 2) {
+            $hex = ($parts[1] -replace '[^0-9a-fA-F]', '')
+            if ($hex.Length -eq 64) {
+                $signerSha256 = $hex.ToLowerInvariant()
+                break
+            }
+        }
+    }
+}
+if (!$signerSha256) {
+    $fallback = [regex]::Match($signature, '(?im)^\s*Signer\s*#1\s+certificate\s+SHA[-\s]?256\s+digest\s*:\s*([0-9a-fA-F:]+)')
+    if ($fallback.Success) { $signerSha256 = ($fallback.Groups[1].Value -replace ':', '').ToLowerInvariant() }
+}
 if (![string]::IsNullOrWhiteSpace($ExpectedSignerSha256) -and $signerSha256 -ne $ExpectedSignerSha256.Trim().ToLowerInvariant()) {
-    throw "APK signer certificate '$signerSha256' does not match expected permanent signer '$ExpectedSignerSha256'."
+    throw "APK signer certificate '$signerSha256' does not match expected permanent signer '$ExpectedSignerSha256'. apksigner output: $signature"
 }
 
 [PSCustomObject]@{

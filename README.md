@@ -4,7 +4,7 @@ Open-source Android weight-management companion built around **Health Connect**.
 
 - **Package:** `se.farmfield.weightline.public`
 - **App label:** Weight Line Public
-- **Version:** 1.0.2 (versionCode 3)
+- **Version:** 1.0.3 (versionCode 4)
 - **Requires:** Android 14+ (API 34) with platform Health Connect
 - **UI:** Kotlin, Jetpack Compose, Material 3
 - **Storage:** Room (local Health Connect cache), DataStore (settings and scenarios), Android Keystore-encrypted report/token storage
@@ -112,9 +112,9 @@ All defaults are editable: age, height, sex, fallback current weight, target wei
 3. Open the APK to install. The package id `se.farmfield.weightline.public` is separate from the private `se.farmfield.weightline` build, so both can coexist; the public app does not touch the private app's database or settings.
 4. On first launch grant Health Connect read access, then optionally choose your Health Bridge Public `.xlsx` in **Settings → Local health file**.
 
-**Release signing:** from 1.0.2 onward, GitHub Actions builds the signed release variant (`:app:assembleRelease`) and attaches that APK plus its SHA-256 checksum. The release keystore is stored outside this repository (in GitHub Actions secrets `WEIGHTLINE_RELEASE_KEYSTORE_BASE64`, `WEIGHTLINE_RELEASE_STORE_PASSWORD` and `WEIGHTLINE_RELEASE_KEY_PASSWORD`; alias `weightline`). CI verifies the APK signer certificate against the permanent SHA-256 fingerprint `972760e983da66ac1a2d8478f4a1338c713f10ad4c9444c33990340b502ad5e5` before publishing, so later releases install over earlier release-signed copies and keep local encrypted reports, notes, cache and settings.
+**Release signing:** from 1.0.3 onward, GitHub Actions builds the signed release variant (`:app:assembleRelease`) and attaches that APK plus its SHA-256 checksum. The release keystore is stored outside this repository (in GitHub Actions secrets `WEIGHTLINE_RELEASE_KEYSTORE_BASE64`, `WEIGHTLINE_RELEASE_STORE_PASSWORD` and `WEIGHTLINE_RELEASE_KEY_PASSWORD`; alias `weightline`). CI verifies the APK signer certificate against the permanent SHA-256 fingerprint `972760e983da66ac1a2d8478f4a1338c713f10ad4c9444c33990340b502ad5e5` before publishing, so later releases install over earlier release-signed copies and keep local encrypted reports, notes, cache and settings.
 
-Releases 1.0.0 and 1.0.1 were debug-signed by per-runner CI keystores; **installing 1.0.2 or newer over a 1.0.0/1.0.1 installation requires a one-time uninstall of the old public app** because the signing certificate changed. After that, permanent-key upgrades are supported. For local signed release builds, place a git-ignored `keystore.properties` at the repository root (or set `WEIGHTLINE_RELEASE_STORE_FILE`, `WEIGHTLINE_RELEASE_STORE_PASSWORD`, `WEIGHTLINE_RELEASE_KEY_ALIAS`, `WEIGHTLINE_RELEASE_KEY_PASSWORD`) and run `.\gradlew.bat :app:assembleRelease`; verify with `pwsh -File tools/verify-apk.ps1 -Apk app/build/outputs/apk/release/app-release.apk -ExpectedSignerSha256 <digest>`. No signing key is stored in this repository. The APK is suitable for sideloading, not for Play Store submission.
+Releases 1.0.0 and 1.0.1 were debug-signed by per-runner CI keystores; **installing 1.0.3 or newer over a 1.0.0/1.0.1 installation requires a one-time uninstall of the old public app** because the signing certificate changed. After that, permanent-key upgrades are supported. For local signed release builds, place a git-ignored `keystore.properties` at the repository root (or set `WEIGHTLINE_RELEASE_STORE_FILE`, `WEIGHTLINE_RELEASE_STORE_PASSWORD`, `WEIGHTLINE_RELEASE_KEY_ALIAS`, `WEIGHTLINE_RELEASE_KEY_PASSWORD`) and run `.\gradlew.bat :app:assembleRelease`; verify with `pwsh -File tools/verify-apk.ps1 -Apk app/build/outputs/apk/release/app-release.apk -ExpectedSignerSha256 <digest>`. No signing key is stored in this repository. The APK is suitable for sideloading, not for Play Store submission.
 
 ## Build from source
 
@@ -209,7 +209,7 @@ CI (`.github/workflows/ci.yml`) runs unit tests, assembles the debug APK, verifi
 - **Labs, lab context and shared cloud notes are unavailable** in the public Health Bridge workbook and are explicitly marked unavailable rather than invented. Local dated/ongoing notes are included as before.
 - **ChatGPT sign-in is experimental.** It uses an experimental loopback flow that can break if OpenAI changes its endpoints. Report generation requires a signed-in session, and a failed request leaves the previous saved report intact.
 - **No medical claims.** Targets are user-configurable, not medical recommendations. Generated reports are interpretations of logged data, not diagnoses.
-- **Upgrade signing / one-time migration.** Releases from 1.0.2 onward share a permanent release signing certificate stored outside the repository as CI secrets; release-signed upgrades retain app data. Releases 1.0.0/1.0.1 were debug-signed, so installing 1.0.2+ over either requires uninstalling the old public app once (private apps are separate packages and unaffected).
+- **Upgrade signing / one-time migration.** Releases from 1.0.3 onward share a permanent release signing certificate stored outside the repository as CI secrets; release-signed upgrades retain app data. Releases 1.0.0/1.0.1 were debug-signed, so installing 1.0.3+ over either requires uninstalling the old public app once (private apps are separate packages and unaffected).
 
 ## License
 

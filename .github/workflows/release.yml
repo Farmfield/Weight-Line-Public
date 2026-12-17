@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to create (for example v1.0.2). Defaults to v<versionName>.'
+        description: 'Release tag to create (for example v1.0.3). Defaults to v<versionName>.'
         required: false
         default: ''
 

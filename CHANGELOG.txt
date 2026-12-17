@@ -1,4 +1,4 @@
-Weight Line Public 1.0.2 - follow-up code review fixes and permanent signing
+Weight Line Public 1.0.3 - follow-up code review fixes and permanent signing
 
 Review follow-up fixes
 - H1: report evidence now uses explicit allowlists of Daily fields, Measurements
@@ -37,10 +37,14 @@ Review follow-up fixes
   :app:assembleRelease with a keystore stored outside the repository as GitHub
   Actions secrets (alias weightline), verifies the APK signer certificate
   against the permanent SHA-256 fingerprint before publishing, and attaches
-  the release-signed APK with its SHA-256 checksum. 1.0.2 is versionCode 3.
-  1.0.0/1.0.1 were debug-signed; installing 1.0.2+ over them needs a one-time
+  the release-signed APK with its SHA-256 checksum. 1.0.3 is versionCode 4.
+  1.0.0/1.0.1 were debug-signed; installing 1.0.3+ over them needs a one-time
   uninstall of the old public app. Later release-signed versions upgrade in
   place and keep encrypted reports, notes, cache and settings.
+- Release pipeline: tools/verify-apk.ps1 now prefers build-tools 35.0.0 and
+  parses the signer certificate line robustly across Linux/Windows apksigner
+  output; 1.0.3 is the first published permanent-signed release (the earlier
+  1.0.2 CI run failed before publishing).
 
 Tests
 - Added allowlist evidence tests, chained nutrition/workout dedupe tests,
