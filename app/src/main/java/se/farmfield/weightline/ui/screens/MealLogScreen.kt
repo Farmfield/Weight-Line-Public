@@ -89,7 +89,7 @@ fun MealLogScreen(
                     ) {
                         Text(
                             text = "Meals logged in Zepp or another Health Connect app will appear " +
-                                "here after Weight Line Public refreshes.",
+                                "here after Weight Line refreshes.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -104,7 +104,7 @@ fun MealLogScreen(
 
                 item {
                     Text(
-                        text = "Read-only from Health Connect. Weight Line Public never edits or uploads meals.",
+                        text = "Read-only from Health Connect. Weight Line never edits or uploads meals.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -142,7 +142,7 @@ private fun HealthBridgeShortcut() {
 
     SectionCard(
         title = "Food editor",
-        subtitle = "Health Bridge Public owns the editable food list.",
+        subtitle = "Health Bridge owns the editable food list.",
     ) {
         OutlinedButton(
             onClick = { context.startActivity(launchIntent) },
@@ -154,14 +154,14 @@ private fun HealthBridgeShortcut() {
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text(if (directEditor) "Open food editor" else "Open Health Bridge Public")
+            Text(if (directEditor) "Open food editor" else "Open Health Bridge")
         }
         Spacer(Modifier.height(6.dp))
         Text(
             text = if (directEditor) {
-                "Opens Health Bridge Public's editable food list directly."
+                "Opens Health Bridge's editable food list directly."
             } else {
-                "This Health Bridge Public version does not expose the food editor. It opens on its home page instead; tap Edit food lists there."
+                "This Health Bridge version does not expose the food editor. It opens on its home page instead; tap Edit food lists there."
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

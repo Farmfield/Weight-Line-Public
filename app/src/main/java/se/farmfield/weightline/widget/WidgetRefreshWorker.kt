@@ -30,7 +30,7 @@ class WidgetRefreshWorker(
         if (!HealthConnectAccess.hasBackground(context)) {
             settingsRepository.updateRefreshMetadata(
                 lastSuccessMs = null,
-                message = "Background Health Connect access is off. Open Weight Line Public to refresh.",
+                message = "Background Health Connect access is off. Open Weight Line to refresh.",
                 failed = true,
             )
             WidgetUpdater.updateAll(context)

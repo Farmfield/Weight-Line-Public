@@ -6,7 +6,7 @@ import java.time.ZoneId
 import java.util.concurrent.CancellationException
 
 /**
- * Pure mapping from the local Health Bridge Public workbook to the report snapshot input.
+ * Pure mapping from the local Health Bridge workbook to the report snapshot input.
  * Daily is required; Measurements and Workouts are optional. Weekly and Read Me are ignored.
  * Labs, lab context and shared cloud notes do not exist in the public workbook and stay null/empty.
  */

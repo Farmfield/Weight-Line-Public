@@ -606,7 +606,7 @@ private fun HealthConnectUnavailableCard(
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Weight Line Public uses Health Connect for all health data. Install or update Health Connect, " +
+            text = "Weight Line uses Health Connect for all health data. Install or update Health Connect, " +
                 "then return here to grant read access.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

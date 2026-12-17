@@ -52,7 +52,7 @@ class HealthRepository(
                     return@withLock RefreshSummary(
                         success = false,
                         timestampMs = 0L,
-                        message = "Background Health Connect access is not enabled. Open Weight Line Public to refresh.",
+                        message = "Background Health Connect access is not enabled. Open Weight Line to refresh.",
                         backgroundDenied = true,
                     )
                 }

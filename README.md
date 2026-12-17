@@ -7,8 +7,8 @@ Farmfield maintains this project independently. You’re welcome to clone, fork,
 Open-source Android weight-management companion built around **Health Connect**. It is designed for intentional fat loss and long-term maintenance, not athletic performance. Nutrition goals stay fixed when exercise changes; activity adds to the deficit but never to the daily food allowance.
 
 - **Package:** `se.farmfield.weightline.public`
-- **App label:** Weight Line Public
-- **Version:** 1.0.4 (versionCode 5)
+- **App label:** Weight Line
+- **Version:** 1.0.5 (versionCode 6)
 - **Requires:** Android 14+ (API 34) with platform Health Connect
 - **UI:** Kotlin, Jetpack Compose, Material 3
 - **Storage:** Room (local Health Connect cache), DataStore (settings and scenarios), Android Keystore-encrypted report/token storage

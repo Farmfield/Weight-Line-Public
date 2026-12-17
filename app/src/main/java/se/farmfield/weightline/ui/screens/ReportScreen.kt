@@ -199,7 +199,7 @@ fun ReportScreen(
                                 "${localFile.status.ifBlank { "Checking the selected local health file…" }} $zeppNote"
                             localFile.selected && localFile.valid ->
                                 "${failedReplacement}Both reports read ${localFile.name.ifBlank { "the local health file" }} " +
-                                    "(Health Bridge Public workbook: Daily, Measurements and Workouts) and your local notes " +
+                                    "(Health Bridge workbook: Daily, Measurements and Workouts) and your local notes " +
                                     "for the selected period. Labs, lab context and shared notes are unavailable in the " +
                                     "public workbook. $zeppNote"
                             localFile.selected ->
@@ -208,7 +208,7 @@ fun ReportScreen(
                             else ->
                                 "No local health file is chosen, so reports use the local Health Connect cache; sleep, " +
                                     "vitals, lab results, lab context and shared notes are unavailable. Choose the Health " +
-                                    "Bridge Public .xlsx in Settings for the full local record. $zeppNote"
+                                    "Bridge .xlsx in Settings for the full local record. $zeppNote"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

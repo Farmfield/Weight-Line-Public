@@ -117,7 +117,7 @@ object Fmt {
         if (packageName == "android" || packageName.contains("healthconnect.phone")) return "This phone"
         val known = when (packageName) {
             "com.huami.watch.hmwatchmanager" -> "Zepp"
-            "se.farmfield.healthbridge.public" -> "Health Bridge Public"
+            "se.farmfield.healthbridge.public" -> "Health Bridge"
             "com.google.android.apps.fitness" -> "Fit"
             "com.google.android.apps.healthdata" -> "Health Connect"
             "com.samsung.android.app.shealth" -> "Samsung Health"

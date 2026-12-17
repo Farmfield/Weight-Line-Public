@@ -1,7 +1,7 @@
 param(
     [string]$Apk = "app/build/outputs/apk/debug/app-debug.apk",
     [string]$Package = "se.farmfield.weightline.public",
-    [string]$Label = "Weight Line Public",
+    [string]$Label = "Weight Line",
     [string]$ExpectedSignerSha256 = ""
 )
 $ErrorActionPreference = 'Stop'

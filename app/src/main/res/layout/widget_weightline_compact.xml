@@ -37,7 +37,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
-                android:text="Open Weight Line Public to sync"
+                android:text="Open Weight Line to sync"
                 android:textColor="@color/widget_text_secondary"
                 android:textSize="9sp"
                 android:maxLines="1"

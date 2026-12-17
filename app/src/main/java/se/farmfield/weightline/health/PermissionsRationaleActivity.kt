@@ -44,12 +44,12 @@ private fun RationaleContent(onClose: () -> Unit) {
         horizontalAlignment = Alignment.Start,
     ) {
         Text(
-            text = "Health data in Weight Line Public",
+            text = "Health data in Weight Line",
             style = MaterialTheme.typography.headlineLarge,
         )
         Spacer(Modifier.height(16.dp))
         Text(
-            text = "Weight Line Public reads nutrition, weight, body composition and activity data from Health Connect to show your energy balance, weight trend and local forecast. It never writes Health Connect records. These pages and their history stay on this device. On the optional Report page you can choose the local Health Bridge Public .xlsx workbook read-only; it is never modified. If you connect ChatGPT and generate a report, the prepared health snapshot and your local notes are sent for analysis. Connecting Zepp optionally adds workout sensor evidence and nightly sleep fetched for that report; GPS coordinates and credentials are excluded. There is no background cloud collection and no Google Drive, Sheets or Google Cloud service is used. You can revoke Health Connect access at any time in its settings, forget the chosen health file, and disconnect report services in Weight Line Public Settings.",
+            text = "Weight Line reads nutrition, weight, body composition and activity data from Health Connect to show your energy balance, weight trend and local forecast. It never writes Health Connect records. These pages and their history stay on this device. On the optional Report page you can choose the local Health Bridge .xlsx workbook read-only; it is never modified. If you connect ChatGPT and generate a report, the prepared health snapshot and your local notes are sent for analysis. Connecting Zepp optionally adds workout sensor evidence and nightly sleep fetched for that report; GPS coordinates and credentials are excluded. There is no background cloud collection and no Google Drive, Sheets or Google Cloud service is used. You can revoke Health Connect access at any time in its settings, forget the chosen health file, and disconnect report services in Weight Line Settings.",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

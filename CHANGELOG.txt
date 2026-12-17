@@ -1,3 +1,7 @@
+Weight Line Public 1.0.5 (versionCode 6)
+
+- The installed app now appears as Weight Line. Package ID and signing identity stay the same.
+
 Weight Line Public 1.0.4 (versionCode 5)
 
 - Load the cached dashboard before starting a Health Connect refresh.

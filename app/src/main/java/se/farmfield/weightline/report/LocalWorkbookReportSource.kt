@@ -49,9 +49,9 @@ data class SelectedLocalFile(val uri: String, val name: String)
 class ReportSourceException(message: String) : Exception(message)
 
 /**
- * Read-only Storage Access Framework access to the local Health Bridge Public workbook.
+ * Read-only Storage Access Framework access to the local Health Bridge workbook.
  * The chosen document URI and display name live in this app's own preferences; Weight Line
- * Public never shares Health Bridge Public's preferences, never requests write access and
+ * never shares Health Bridge's preferences, never requests write access and
  * never opens the document for writing.
  */
 class LocalWorkbookReportSource(private val context: Context) {
@@ -223,7 +223,7 @@ class LocalWorkbookReportSource(private val context: Context) {
         selection: SelectedLocalFile? = currentSelection(),
     ): LocalWorkbookData {
         val selected = selection
-            ?: throw ReportSourceException("No local health file is selected. Choose the Health Bridge Public workbook in Settings.")
+            ?: throw ReportSourceException("No local health file is selected. Choose the Health Bridge workbook in Settings.")
         progress("Reading the local health file…")
         val uri = Uri.parse(selected.uri)
         val meta = queryMetadata(uri)

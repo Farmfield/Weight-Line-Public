@@ -5,7 +5,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Builds the report snapshot from the local Health Bridge Public workbook. Daily, Workouts and
+ * Builds the report snapshot from the local Health Bridge workbook. Daily, Workouts and
  * Measurements come from the same local workbook; cloud workouts remain separate enrichment.
  */
 object HealthRecordBuilder {
@@ -46,7 +46,7 @@ object HealthRecordBuilder {
         )
         val extra = buildString {
             appendLine("PRIMARY HEALTH RECORD: Local health file / ${data.title.ifBlank { LocalWorkbookReportSource.DEFAULT_NAME }}. Workbook modified ${data.modified.ifBlank { "unavailable" }}.")
-            appendLine("Source: the local Health Bridge Public .xlsx workbook (Daily, Measurements and Workouts) read-only; no cloud service is used. Labs, lab context and shared cloud notes are unavailable in the public workbook and are never inferred.")
+            appendLine("Source: the local Health Bridge .xlsx workbook (Daily, Measurements and Workouts) read-only; no cloud service is used. Labs, lab context and shared cloud notes are unavailable in the public workbook and are never inferred.")
             appendLine("Daily, Workouts and Measurements are views of the same Health Bridge export: do not add their totals together. Zepp workout detail enriches the cardio assessment only. Local Health Connect dashboard totals are not added to this record.")
             appendLine("Sleep belongs to wake date. sleep_min is actual recorded asleep duration; sleep_session_min can include awake time. Sleep stages are wearable estimates, not clinical sleep measurements. Daily/resting heart rate and HRV are independent of workout heart rate.")
             appendLine("Short sleep records under 180 minutes are treated as naps or incomplete captures: they are excluded from nightly sleep and stage averages, but remain in the individual Measurements listing for context.")
@@ -67,11 +67,11 @@ object HealthRecordBuilder {
                         .joinToString(" ") { "$it=${cell(it).ifBlank { "unavailable" }}" })
                 }
             }
-            appendLine("SHARED NOTES: Unavailable in the public local workbook. Only local dated and ongoing report notes supplied separately by Weight Line Public are included.")
+            appendLine("SHARED NOTES: Unavailable in the public local workbook. Only local dated and ongoing report notes supplied separately by Weight Line are included.")
             fun labs(label: String, rows: JSONArray?, sheetName: String, context: Boolean = false) {
                 appendLine("$label:")
                 if (rows == null || rows.length() <= 1) {
-                    appendLine("Unavailable. The public Health Bridge Public workbook does not contain a $sheetName sheet; this data is never invented.")
+                    appendLine("Unavailable. The public Health Bridge workbook does not contain a $sheetName sheet; this data is never invented.")
                     return
                 }
                 val h = rows.getJSONArray(0)

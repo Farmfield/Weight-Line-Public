@@ -26,7 +26,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-medium"
                 android:letterSpacing="0.12"
-                android:text="WEIGHT LINE PUBLIC"
+                android:text="WEIGHT LINE"
                 android:textColor="@color/widget_text_secondary"
                 android:textSize="9sp" />
 

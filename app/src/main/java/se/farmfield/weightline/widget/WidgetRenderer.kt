@@ -151,7 +151,7 @@ object WidgetRenderer {
     fun compactPlaceholder(context: Context): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_weightline_compact)
         views.setTextViewText(R.id.widget_weight, "—")
-        views.setTextViewText(R.id.widget_target, "Open Weight Line Public to sync")
+        views.setTextViewText(R.id.widget_target, "Open Weight Line to sync")
         views.setTextViewText(R.id.widget_calories, "— / — kcal")
         views.setTextViewText(R.id.widget_deficit, "—")
         views.setTextViewText(R.id.widget_split_label, "No local data yet")

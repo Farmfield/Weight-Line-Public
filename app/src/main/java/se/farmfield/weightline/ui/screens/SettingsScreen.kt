@@ -251,7 +251,7 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Reports read the local Health Connect cache, or the local Health Bridge Public workbook when a health file is selected. " +
+                        text = "Reports read the local Health Connect cache, or the local Health Bridge workbook when a health file is selected. " +
                             "Zepp workout detail and sleep support a condensed cardio assessment. Your local notes, the selected health record and " +
                             "Zepp evidence are sent to ChatGPT only when you generate.",
                         style = MaterialTheme.typography.labelSmall,
@@ -660,7 +660,7 @@ private fun LocalHealthFileCard(
 ) {
     SectionCard(
         title = "Local health file",
-        subtitle = "Health Bridge Public .xlsx · read-only",
+        subtitle = "Health Bridge .xlsx · read-only",
     ) {
         if (localFile.selected) {
             Text(
@@ -704,8 +704,8 @@ private fun LocalHealthFileCard(
             }
         } else {
             Text(
-                text = "Choose the workbook written by Health Bridge Public (default Health Bridge.xlsx). " +
-                    "Weight Line Public only reads the selected file and never modifies it.",
+                text = "Choose the workbook written by Health Bridge (default Health Bridge.xlsx). " +
+                    "Weight Line only reads the selected file and never modifies it.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

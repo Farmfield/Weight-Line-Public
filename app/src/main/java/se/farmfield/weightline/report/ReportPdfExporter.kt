@@ -38,7 +38,7 @@ object ReportPdfExporter {
 
     fun fileName(report: SavedReport): String {
         val kind = if (report.kind == ReportKind.WEIGHT) "Weight" else "Health"
-        return "WeightLinePublic-$kind-${LocalDate.now()}.pdf"
+        return "WeightLine-$kind-${LocalDate.now()}.pdf"
     }
 
     fun write(context: Context, uri: Uri, report: SavedReport) {
@@ -52,7 +52,7 @@ object ReportPdfExporter {
         // A fresh immutable file per share. Reusing a date-based name could replace the
         // contents of a PDF another app is still reading.
         val kind = if (report.kind == ReportKind.WEIGHT) "Weight" else "Health"
-        val file = File(directory, "WeightLinePublic-$kind-${java.util.UUID.randomUUID()}.pdf")
+        val file = File(directory, "WeightLine-$kind-${java.util.UUID.randomUUID()}.pdf")
         file.outputStream().use { write(it, report) }
         // Keep a week of exports so a receiving app that opens its URI later still succeeds.
         val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
@@ -122,7 +122,7 @@ object ReportPdfExporter {
             val current = page ?: return
             val currentCanvas = canvas ?: return
             currentCanvas.drawText(
-                "Weight Line Public  ·  page $pageNumber",
+                "Weight Line  ·  page $pageNumber",
                 MARGIN,
                 PAGE_HEIGHT - 22f,
                 footerPaint,
@@ -141,7 +141,7 @@ object ReportPdfExporter {
             canvas = page?.canvas
             y = MARGIN
             if (pageNumber > 1) {
-                canvas?.drawText("Weight Line Public report, continued", MARGIN, y, metaPaint)
+                canvas?.drawText("Weight Line report, continued", MARGIN, y, metaPaint)
                 y += 18f
                 canvas?.drawLine(MARGIN, y, PAGE_WIDTH - MARGIN, y, gridPaint)
                 y += 14f

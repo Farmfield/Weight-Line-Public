@@ -49,7 +49,7 @@ import java.time.LocalDate
 import java.util.Date
 import kotlin.math.roundToInt
 
-/** State of the user-chosen local Health Bridge Public workbook. */
+/** State of the user-chosen local Health Bridge workbook. */
 data class LocalFileUiState(
     val selected: Boolean = false,
     val name: String = "",
@@ -519,7 +519,7 @@ class ReportViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     if (operation != id) return@launch
                     snapshot = runInterruptible(Dispatchers.Default) { HealthRecordBuilder.build(data, period) }
-                    sourceNote = "REPORT DATA SOURCE: Local health file / ${data.title} (Health Bridge Public workbook; complete period record, read-only).\n\n$modeNote"
+                    sourceNote = "REPORT DATA SOURCE: Local health file / ${data.title} (Health Bridge workbook; complete period record, read-only).\n\n$modeNote"
                 } else {
                     _uiState.update { it.copy(status = "Reading the local Health Connect record…") }
                     snapshot = runInterruptible(Dispatchers.Default) { ReportSnapshotBuilder.build(state, period) }

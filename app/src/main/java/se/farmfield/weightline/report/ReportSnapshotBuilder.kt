@@ -105,7 +105,7 @@ object ReportSnapshotBuilder {
         )
         appendLine("Selected period: ${period.label}; completed calendar days: ${selected.size}.")
         appendLine(
-            "Data source: Health Connect records cached locally by Weight Line Public on this device. " +
+            "Data source: Health Connect records cached locally by Weight Line on this device. " +
                 "The same data drives the Today, Forecast and History pages."
         )
         appendLine("Units: weight and body mass kg; energy kcal; steps steps; distance km; exercise minutes; body fat percent.")

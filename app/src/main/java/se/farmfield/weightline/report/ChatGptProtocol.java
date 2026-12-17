@@ -38,7 +38,7 @@ final class ChatGptProtocol {
         return "ChatGPT failed while " + stage + ": " + detail + " [" + failure.getClass().getSimpleName() + "]";
     }
     static void writeCallbackResponse(java.io.OutputStream out, boolean accepted) {
-        String body = accepted ? "Authorization response received. Return to Weight Line Public to finish sign-in. This page does not confirm that app sign-in succeeded." : "Invalid request.";
+        String body = accepted ? "Authorization response received. Return to Weight Line to finish sign-in. This page does not confirm that app sign-in succeeded." : "Invalid request.";
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         String headers = "HTTP/1.1 " + (accepted ? "200 OK" : "400 Bad Request") + "\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'none'\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: " + bytes.length + "\r\n\r\n";
         try { out.write(headers.getBytes(StandardCharsets.US_ASCII)); out.write(bytes); out.flush(); }
