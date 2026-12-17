@@ -4,6 +4,8 @@ local.properties
 *.log
 *.bak
 *.jks
+*.p12
+*.pfx
 *.keystore
 keystore.properties
 

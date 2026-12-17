@@ -61,6 +61,22 @@ class ReportSnapshotBuilderTest {
     }
 
     @Test
+    fun nutritionEvidenceRequiresAReportedValueAndAcceptsZero() {
+        val base = stateWithDays(1)
+        val day = today.minusDays(1)
+        val empty = DailyNutrition(day, null, null, null, null, 1, true, true)
+        fun evidence(food: DailyNutrition): Boolean {
+            val daily = listOf(DailyAggregate(day, null, null, food, DailyActivity(day)))
+            return ReportSnapshotBuilder.build(base.copy(daily = daily), ReportPeriod.ONE_WEEK).hasEvidence
+        }
+        assertFalse(evidence(empty))
+        assertTrue(evidence(empty.copy(kcal = 0.0)))
+        assertTrue(evidence(empty.copy(proteinG = 0.0)))
+        assertTrue(evidence(empty.copy(carbsG = 2.0)))
+        assertTrue(evidence(empty.copy(fatG = 1.0)))
+    }
+
+    @Test
     fun placeholderDaysDoNotCountAsReportEvidence() {
         val base = stateWithDays(8)
         val oldDay = base.daily.last()

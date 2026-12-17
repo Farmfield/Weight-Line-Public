@@ -225,6 +225,17 @@ class AggregationTest {
     }
 
     @Test
+    fun expiringOldGroupsKeepsTheInclusiveBoundaryForNewerGroups() {
+        val records = listOf(
+            nutrition("a", "one", minute = 0),
+            nutrition("b", "one", minute = 1),
+            nutrition("c", "two", minute = 3),
+            nutrition("d", "three", minute = 4),
+        )
+        assertEquals(listOf("a", "b", "d"), DailyAggregation.dedupeNutrition(records.reversed()).map { it.recordId })
+    }
+
+    @Test
     fun chainedNutritionMatchesDoNotCollapseBeyondTheTimeTolerance() {
         // A 12:00 matches B 12:02 and B matches C 12:04, but A and C are four minutes apart.
         val a = nutrition("a", "one", minute = 0)

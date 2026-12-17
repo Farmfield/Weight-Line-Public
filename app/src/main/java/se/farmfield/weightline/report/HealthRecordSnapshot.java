@@ -224,18 +224,33 @@ public final class HealthRecordSnapshot {
         int records; final double[] sums=new double[FOOD_FIELDS.length]; final int[] counts=new int[FOOD_FIELDS.length];
         void add(JSONArray row,Map<String,Integer> h) {records++;for(int i=0;i<FOOD_FIELDS.length;i++){Double value=number(cell(row,h,FOOD_FIELDS[i]));if(value!=null){sums[i]+=value;counts[i]++;}}}
     }
+    private static void appendFood(StringBuilder s, String label, Food food) {
+        s.append(label).append(" records=").append(food.records);
+        for (int j = 0; j < FOOD_FIELDS.length; j++) {
+            s.append(" ").append(FOOD_FIELDS[j]).append("_subtotal=")
+                .append(food.counts[j] == 0 ? "unavailable" : fmt(food.sums[j]))
+                .append(" n=").append(food.counts[j]);
+        }
+        s.append("\n");
+    }
     private static void foodSummary(StringBuilder s, JSONArray measurements, LocalDate start,LocalDate today) {
         if(measurements==null) { s.append("Food names unavailable: Measurements tab not supplied.\n"); return; }
         Map<String,Integer> h=headers(measurements,"local_date"); if(!h.containsKey("type")) throw new IllegalArgumentException("Missing Measurements type header");
         provenance(s,"Measurements",measurements,h);
-        Map<String,Food> foods=new TreeMap<>(); int records=0,unnamed=0; Set<String> ids=new HashSet<>();
+        Map<String,Food> foods=new TreeMap<>(); int records=0; Food unnamed=new Food(); Set<String> ids=new HashSet<>();
         for(int i=1;i<measurements.length();i++) { JSONArray row=measurements.optJSONArray(i);if(row==null || !"nutrition".equalsIgnoreCase(cell(row,h,"type")))continue;
             LocalDate d=date(cell(row,h,"local_date"));if(d==null||!d.isBefore(today)||(start!=null&&d.isBefore(start)))continue;
-            String id=cell(row,h,"record_id");if(!id.isEmpty()&&!ids.add(id))continue; records++;String name=clean(cell(row,h,"name"));if(name.isEmpty())unnamed++;else foods.computeIfAbsent(name,k->new Food()).add(row,h);
+            String id=cell(row,h,"record_id");if(!id.isEmpty()&&!ids.add(id))continue; records++;String name=clean(cell(row,h,"name"));(name.isEmpty() ? unnamed : foods.computeIfAbsent(name,k->new Food())).add(row,h);
         }
-        s.append("Nutrition records: ").append(records).append("; unnamed ").append(unnamed).append(". Food names are logged record names, not proof of complete diet; nutrient subtotals may be incomplete.\n");
+        s.append("Nutrition records: ").append(records).append("; unnamed ").append(unnamed.records).append(". Food names are logged record names, not proof of complete diet; nutrient subtotals may be incomplete.\n");
         List<Map.Entry<String,Food>> ranked=new ArrayList<>(foods.entrySet()); ranked.sort(Comparator.<Map.Entry<String,Food>>comparingInt(e->e.getValue().records).reversed().thenComparing(Map.Entry::getKey));
-        int other=0; for(int i=0;i<ranked.size();i++){Map.Entry<String,Food> e=ranked.get(i);Food f=e.getValue();if(i<40){s.append("food ").append(e.getKey()).append(" records=").append(f.records);for(int j=0;j<FOOD_FIELDS.length;j++)s.append(" ").append(FOOD_FIELDS[j]).append("_subtotal=").append(f.counts[j]==0?"unavailable":fmt(f.sums[j])).append(" n=").append(f.counts[j]);s.append("\n");}else other+=f.records;}
+        if (unnamed.records > 0) appendFood(s, "Unnamed meals", unnamed);
+        int other = 0;
+        for (int i = 0; i < ranked.size(); i++) {
+            Map.Entry<String,Food> entry = ranked.get(i);
+            if (i < 40) appendFood(s, "food " + entry.getKey(), entry.getValue());
+            else other += entry.getValue().records;
+        }
         if(other>0)s.append("Other named food records omitted from name breakdown: ").append(other).append(" across ").append(ranked.size()-40).append(" names; included in total.\n");
     }
     private static void describe(StringBuilder s,String field,List<Point> points,LocalDate start,LocalDate end) {

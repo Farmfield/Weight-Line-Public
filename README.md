@@ -1,14 +1,18 @@
 # Weight Line Public
 
+**[Download the latest signed APK](https://github.com/Farmfield/Weight-Line-Public/releases/latest)** · [Changelog](CHANGELOG.txt)
+
+Farmfield maintains this project independently. You’re welcome to clone, fork, modify and redistribute it under the [MIT license](LICENSE). This repository does not accept external contributions or issue submissions.
+
 Open-source Android weight-management companion built around **Health Connect**. It is designed for intentional fat loss and long-term maintenance, not athletic performance. Nutrition goals stay fixed when exercise changes; activity adds to the deficit but never to the daily food allowance.
 
 - **Package:** `se.farmfield.weightline.public`
 - **App label:** Weight Line Public
-- **Version:** 1.0.3 (versionCode 4)
+- **Version:** 1.0.4 (versionCode 5)
 - **Requires:** Android 14+ (API 34) with platform Health Connect
 - **UI:** Kotlin, Jetpack Compose, Material 3
 - **Storage:** Room (local Health Connect cache), DataStore (settings and scenarios), Android Keystore-encrypted report/token storage
-- **Binary:** single universal debug-signed sideload APK, no ABI splits. It contains no app native code; two small AndroidX helper libraries (`libandroidx.graphics.path.so`, `libdatastore_shared_counter.so`) are bundled for all four ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) by Compose/DataStore.
+- **Binary:** single universal release-signed sideload APK, no ABI splits. It contains no app native code; two small AndroidX helper libraries (`libandroidx.graphics.path.so`, `libdatastore_shared_counter.so`) are bundled for all four ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) by Compose/DataStore.
 
 Weight Line Public is the public, open-source edition of Weight Line. It is a separate app with its own package id so it can coexist with the private build, and it uses **no Google Cloud, no Google Drive, no Google Sheets API, no Google OAuth client and no Google Play services auth dependency**. Reports read the compiled health record from the local `.xlsx` workbook written by [Health Bridge Public](https://github.com/Farmfield/Health-Bridge-Public), which you choose once on the phone using Android's Storage Access Framework (read-only). The workbook is never modified by Weight Line Public.
 

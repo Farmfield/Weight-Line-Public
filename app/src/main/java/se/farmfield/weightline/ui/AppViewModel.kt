@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -68,7 +68,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     @OptIn(ExperimentalCoroutinesApi::class)
     private val rawDataFlow = refreshing.flatMapLatest { isRefreshing ->
         if (isRefreshing) {
-            flowOf(null)
+            emptyFlow()
         } else {
             combine(
                 database.weightDao().observeAll(),
@@ -80,11 +80,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 RawData(weights, bodies, nutrition, activity, bmr)
             }
         }
-    }.filterNotNull().stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        RawData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
-    )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null).filterNotNull()
 
     private val savedForecastsFlow = database.forecastSnapshotDao().observeAllWithPoints()
         .map { rows ->
@@ -208,7 +204,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun refresh(forceFullHistory: Boolean = false) {
         if (refreshing.value) return
         viewModelScope.launch {
-            refreshing.value = true
+            // Wait for Room's first snapshot, including a genuinely empty database.
+            // Startup and resume may both be waiting for the same emission.
+            rawDataFlow.first()
+            if (!refreshing.compareAndSet(false, true)) return@launch
             val result = try {
                 healthRepository.refresh(forceFullHistory = forceFullHistory)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {

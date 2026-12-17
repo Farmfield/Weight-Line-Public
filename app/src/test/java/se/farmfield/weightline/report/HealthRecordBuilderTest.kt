@@ -66,6 +66,23 @@ class HealthRecordBuilderTest {
     }
 
     @Test
+    fun unnamedNutritionHasSeparateSubtotalsWithCoverageAndDeduplication() {
+        val measurements = rows(
+            listOf("record_id", "type", "local_date", "name", "kcal", "protein_g"),
+            listOf("a", "nutrition", "2026-12-12", "", 120, 0),
+            listOf("a", "nutrition", "2026-12-12", "", 120, 0),
+            listOf("b", "nutrition", "2026-12-12", " ", 80, ""),
+            listOf("c", "nutrition", "2026-12-12", "Soup", 300, 10),
+            listOf("d", "nutrition", "2026-12-13", "", 999, 99),
+        )
+        val input = data(rows(listOf("date", "timezone")), measurements)
+        val report = HealthRecordBuilder.build(input, ReportPeriod.ONE_WEEK, end)
+        assertTrue(report.hasEvidence)
+        assertTrue(report.summary.contains("Unnamed meals records=2 kcal_subtotal=200.00 n=2 protein_g_subtotal=0.00 n=1 carbs_g_subtotal=unavailable n=0"))
+        assertTrue(report.summary.contains("food Soup records=1 kcal_subtotal=300.00 n=1"))
+    }
+
+    @Test
     fun onlyInPeriodRowsCountAsReportEvidence() {
         val emptyDaily = rows(listOf("date", "sleep_min"))
         val oldWorkout = rows(

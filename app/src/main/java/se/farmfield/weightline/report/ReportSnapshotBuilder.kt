@@ -47,7 +47,8 @@ object ReportSnapshotBuilder {
 
     /** Placeholder calendar days from DailyAggregation carry no measurements and are not evidence. */
     private fun hasRecordedData(day: DailyAggregate): Boolean =
-        day.weight != null || day.body != null || day.nutrition != null ||
+        day.weight != null || day.body != null ||
+            day.nutrition?.run { kcal != null || proteinG != null || carbsG != null || fatG != null } == true ||
             day.activity.steps != null || day.activity.distanceKm != null ||
             day.activity.activeKcal != null || day.activity.totalBurnedKcal != null ||
             day.activity.exerciseMinutes != null || day.activity.exerciseSessions > 0

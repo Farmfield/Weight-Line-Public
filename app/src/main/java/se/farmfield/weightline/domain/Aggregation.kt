@@ -134,9 +134,7 @@ object DailyAggregation {
      * Health Connect can contain mirrored copies of a meal written by more than one app.
      * Preferred sources bypass this and are shown verbatim. In automatic mode mirrored
      * records across different sources are matched one-to-one in deterministic time/source/id
-     * order while repeated identical servings within one source are preserved. When a short
-     * time cluster has several sources, the source with the most servings represents the
-     * cluster (ties resolved by source name), which is independent of input ordering.
+     * order while repeated identical servings within one source are preserved.
      */
     fun dedupeNutrition(records: List<NutritionEntry>): List<NutritionEntry> =
         dedupeMirrored(
@@ -166,30 +164,27 @@ object DailyAggregation {
     ): List<T> {
         if (records.size < 2) return records
         val sorted = records.sortedWith(compareBy<T>({ timeMs(it) }, { source(it) }, { id(it) }))
-        class Group(val members: MutableList<T>, var latestTime: Long)
-        val groups = ArrayList<Group>()
+        val active = ArrayDeque<MutableList<T>>()
+        val kept = ArrayList<T>()
         for (record in sorted) {
             val recordTime = timeMs(record)
             val recordSource = source(record)
-            val candidate = groups.firstOrNull { group ->
-                recordTime - group.latestTime <= maxGapMs &&
-                    group.members.none { source(it) == recordSource } &&
-                    group.members.all { member ->
-                        val gap = abs(recordTime - timeMs(member))
-                        gap <= maxGapMs && sameObservation(member, record)
-                    }
+            // Groups are ordered by their first member. Once that member expires,
+            // no later record can satisfy the pairwise time limit for the group.
+            while (active.isNotEmpty() && recordTime - timeMs(active.first().first()) > maxGapMs) {
+                active.removeFirst()
             }
-            if (candidate != null) {
-                candidate.members.add(record)
-                candidate.latestTime = maxOf(candidate.latestTime, recordTime)
+            val candidate = active.firstOrNull { group ->
+                group.all { source(it) != recordSource && sameObservation(it, record) }
+            }
+            if (candidate == null) {
+                active.addLast(mutableListOf(record))
+                kept.add(record)
             } else {
-                groups.add(Group(mutableListOf(record), recordTime))
+                candidate.add(record)
             }
         }
-        // Each group is one mirrored meal/session event across sources; keep its deterministic
-        // first record (time, source, record id).
-        return groups.map { it.members.first() }
-            .sortedWith(compareBy<T>({ timeMs(it) }, { source(it) }, { id(it) }))
+        return kept
     }
 
     private fun sameNutrition(a: NutritionEntry, b: NutritionEntry): Boolean {
