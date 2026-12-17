@@ -350,17 +350,32 @@ class ReportViewModel(application: Application) : AndroidViewModel(application) 
 
     fun forgetLocalFile() {
         if (_uiState.value.busy) return
+        val previous = _uiState.value.localFile
         val id = ++fileOperation
-        _uiState.update { it.copy(localFile = LocalFileUiState()) }
+        // Keep the operation marked pending until the persisted selection/permission removal
+        // completes; generation stays blocked and reads the selection under the same mutex.
+        _uiState.update { state ->
+            state.copy(localFile = previous.copy(
+                selected = previous.selected || localWorkbook.hasFile(),
+                checking = true,
+                status = "Forgetting the selected health file…",
+                error = null,
+            ))
+        }
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 fileMutex.withLock { runCatching { localWorkbook.forget() } }
             }
             if (id != fileOperation) return@launch
-            result.onFailure { error ->
-                val message = error.message ?: "Could not forget the selected health file."
-                _uiState.update { it.copy(localFile = LocalFileUiState(status = message, error = message)) }
-            }
+            result.fold(
+                onSuccess = { _uiState.update { it.copy(localFile = LocalFileUiState()) } },
+                onFailure = { error ->
+                    val message = error.message ?: "Could not forget the selected health file."
+                    _uiState.update { state ->
+                        state.copy(localFile = previous.copy(checking = false, status = message, error = message))
+                    }
+                },
+            )
         }
     }
 
@@ -460,10 +475,6 @@ class ReportViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val period = current.period
-        // Capture the immutable source selection before generation starts; any later file change
-        // is serialized and cannot mix sources into this report.
-        val selection: SelectedLocalFile? = localWorkbook.currentSelection()
-        val hasLocalFile = selection != null
         val draft = draftNote?.trim().orEmpty()
         val id = ++operation
         _uiState.update {
@@ -489,6 +500,13 @@ class ReportViewModel(application: Application) : AndroidViewModel(application) 
                     return@launch
                 }
                 val allNotes = notesResult.getOrNull() ?: _uiState.value.notes
+                // Capture the immutable source selection under the same mutex that serializes
+                // workbook acceptance, forgetting and inspection; a mid-flight change is either
+                // awaited here or cannot mix sources into this report.
+                val selection: SelectedLocalFile? = withContext(Dispatchers.IO) {
+                    fileMutex.withLock { localWorkbook.currentSelection() }
+                }
+                val hasLocalFile = selection != null
                 val zeppSession = withContext(Dispatchers.IO) { runCatching { zeppStore.load() }.getOrNull() }
                 val modeNote = "Current operating mode: ${state.settings.operatingMode.name.lowercase()}. " +
                     "In loss mode the calorie deficit is intentional. Intake target ${state.settings.intakeTargetKcal} kcal/day."

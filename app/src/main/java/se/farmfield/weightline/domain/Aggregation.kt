@@ -149,9 +149,12 @@ object DailyAggregation {
         )
 
     /**
-     * Deterministic mirrored-record deduplication. Records are sorted by time, source and
-     * record id; only different-source pairs close in time can be mirror duplicates. Each
-     * source keeps its own repeated records unless another source introduces fewer copies.
+     * Deterministic mirrored-record deduplication without transitive chaining. Records are
+     * sorted by time, source and record id. A duplicate group keeps pairwise compatibility
+     * (time gap and observation identity against every existing member) and at most one
+     * record per source, preserving repeated servings/sessions within a source. Connected
+     * chains such as A(0s)-B(120s)-C(240s) therefore form two groups instead of collapsing A
+     * and C across the tolerance boundary.
      */
     private fun <T> dedupeMirrored(
         records: List<T>,
@@ -163,50 +166,30 @@ object DailyAggregation {
     ): List<T> {
         if (records.size < 2) return records
         val sorted = records.sortedWith(compareBy<T>({ timeMs(it) }, { source(it) }, { id(it) }))
-        val parent = IntArray(sorted.size) { it }
-        fun find(value: Int): Int {
-            var root = value
-            while (parent[root] != root) root = parent[root]
-            var cursor = value
-            while (parent[cursor] != root) {
-                val next = parent[cursor]
-                parent[cursor] = root
-                cursor = next
+        class Group(val members: MutableList<T>, var latestTime: Long)
+        val groups = ArrayList<Group>()
+        for (record in sorted) {
+            val recordTime = timeMs(record)
+            val recordSource = source(record)
+            val candidate = groups.firstOrNull { group ->
+                recordTime - group.latestTime <= maxGapMs &&
+                    group.members.none { source(it) == recordSource } &&
+                    group.members.all { member ->
+                        val gap = abs(recordTime - timeMs(member))
+                        gap <= maxGapMs && sameObservation(member, record)
+                    }
             }
-            return root
-        }
-        fun union(a: Int, b: Int) {
-            val rootA = find(a)
-            val rootB = find(b)
-            if (rootA != rootB) parent[maxOf(rootA, rootB)] = minOf(rootA, rootB)
-        }
-        for (index in sorted.indices) {
-            var other = index - 1
-            while (other >= 0 && timeMs(sorted[index]) - timeMs(sorted[other]) <= maxGapMs) {
-                if (source(sorted[other]) != source(sorted[index]) &&
-                    sameObservation(sorted[other], sorted[index])
-                ) {
-                    union(index, other)
-                }
-                other--
-            }
-        }
-        val components = LinkedHashMap<Int, MutableList<Int>>()
-        for (index in sorted.indices) {
-            components.getOrPut(find(index)) { mutableListOf() }.add(index)
-        }
-        val kept = BooleanArray(sorted.size)
-        for (indices in components.values) {
-            val bySource = indices.groupBy { source(sorted[it]) }
-            if (bySource.size == 1) {
-                indices.forEach { kept[it] = true }
+            if (candidate != null) {
+                candidate.members.add(record)
+                candidate.latestTime = maxOf(candidate.latestTime, recordTime)
             } else {
-                val maxCount = bySource.values.maxOf { it.size }
-                val winningSource = bySource.filterValues { it.size == maxCount }.keys.min()
-                bySource.getValue(winningSource).forEach { kept[it] = true }
+                groups.add(Group(mutableListOf(record), recordTime))
             }
         }
-        return sorted.filterIndexed { index, _ -> kept[index] }
+        // Each group is one mirrored meal/session event across sources; keep its deterministic
+        // first record (time, source, record id).
+        return groups.map { it.members.first() }
+            .sortedWith(compareBy<T>({ timeMs(it) }, { source(it) }, { id(it) }))
     }
 
     private fun sameNutrition(a: NutritionEntry, b: NutritionEntry): Boolean {

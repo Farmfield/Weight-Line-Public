@@ -196,7 +196,7 @@ fun ReportScreen(
                     Text(
                         text = when {
                             localFile.selected && localFile.checking ->
-                                "Checking the selected local health file… $zeppNote"
+                                "${localFile.status.ifBlank { "Checking the selected local health file…" }} $zeppNote"
                             localFile.selected && localFile.valid ->
                                 "${failedReplacement}Both reports read ${localFile.name.ifBlank { "the local health file" }} " +
                                     "(Health Bridge Public workbook: Daily, Measurements and Workouts) and your local notes " +

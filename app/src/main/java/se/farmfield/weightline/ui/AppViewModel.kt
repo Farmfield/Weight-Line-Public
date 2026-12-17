@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -11,7 +12,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -58,24 +61,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val refreshing = MutableStateFlow(false)
 
-    private val rawQueryFlow = combine(
-        database.weightDao().observeAll(),
-        database.bodyMetricDao().observeAll(),
-        database.nutritionDao().observeAll(),
-        database.activityDao().observeAll(),
-        database.basalRateDao().observeAll(),
-    ) { weights, bodies, nutrition, activity, bmr ->
-        RawData(weights, bodies, nutrition, activity, bmr)
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        RawData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
-    )
-
-    // A refresh commits categories incrementally. Hold the previous calculated state while
-    // refreshing and emit one final raw snapshot afterwards instead of recalculating per commit.
-    private val rawDataFlow = combine(rawQueryFlow, refreshing) { raw, isRefreshing ->
-        if (isRefreshing) null else raw
+    // A refresh commits categories incrementally. While refreshing, upstream Room queries are
+    // unsubscribed entirely so they cannot keep materializing full history after each commit;
+    // when the refresh completes, fresh query subscriptions produce one consolidated snapshot
+    // and one downstream recalculation.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val rawDataFlow = refreshing.flatMapLatest { isRefreshing ->
+        if (isRefreshing) {
+            flowOf(null)
+        } else {
+            combine(
+                database.weightDao().observeAll(),
+                database.bodyMetricDao().observeAll(),
+                database.nutritionDao().observeAll(),
+                database.activityDao().observeAll(),
+                database.basalRateDao().observeAll(),
+            ) { weights, bodies, nutrition, activity, bmr ->
+                RawData(weights, bodies, nutrition, activity, bmr)
+            }
+        }
     }.filterNotNull().stateIn(
         viewModelScope,
         SharingStarted.Eagerly,

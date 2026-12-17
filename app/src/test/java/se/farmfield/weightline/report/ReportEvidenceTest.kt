@@ -38,6 +38,26 @@ class ReportEvidenceTest {
     }
 
     @Test
+    fun unknownOrUnusedNumericColumnsAreNotEvidence() {
+        assertFalse(
+            evidence(
+                daily = rows(
+                    listOf("date", "timezone", "export_version", "height_cm", "bmr_kcal_per_day"),
+                    listOf("2026-12-12", "Europe/Stockholm", 1, 180, 1700),
+                )
+            )
+        )
+        assertTrue(
+            evidence(
+                daily = rows(
+                    listOf("date", "export_version", "steps"),
+                    listOf("2026-12-12", 1, 0),
+                )
+            )
+        )
+    }
+
+    @Test
     fun measuredZeroAndNutritionOnlyDailyRowsAreValidEvidence() {
         assertTrue(
             evidence(
@@ -88,6 +108,39 @@ class ReportEvidenceTest {
                 measurements = rows(
                     listOf("record_id", "type", "local_date", "sys_mmHg", "dia_mmHg", "name"),
                     listOf("bp1", "blood_pressure", "2026-12-12", 124, 77, "Blood pressure"),
+                )
+            )
+        )
+        // Measurement types/values that never enter the prepared report are not evidence.
+        assertFalse(
+            evidence(
+                measurements = rows(
+                    listOf("record_id", "type", "local_date", "weight_kg", "exercise_min"),
+                    listOf("w1", "weight", "2026-12-12", 99.0, ""),
+                )
+            )
+        )
+        assertFalse(
+            evidence(
+                measurements = rows(
+                    listOf("record_id", "type", "local_date", "exercise_min"),
+                    listOf("e1", "exercise", "2026-12-12", 30.0),
+                )
+            )
+        )
+        assertFalse(
+            evidence(
+                measurements = rows(
+                    listOf("record_id", "type", "local_date", "sleep_min", "unknown_value"),
+                    listOf("s1", "sleep", "2026-12-12", "", 1),
+                )
+            )
+        )
+        assertTrue(
+            evidence(
+                measurements = rows(
+                    listOf("record_id", "type", "local_date", "sleep_min"),
+                    listOf("s1", "sleep", "2026-12-12", 0),
                 )
             )
         )

@@ -42,11 +42,52 @@ class ZeppSleepFetchTest {
 
     @Test
     fun successfulResponseWithoutNightsIsDistinctFromFailure() {
-        val result = ZeppSleepFetch.fromResponse(JSONObject(), zone)
+        val result = ZeppSleepFetch.fromResponse(JSONObject().put("data", org.json.JSONArray()), zone)
         assertEquals(ZeppSleepOutcome.EMPTY, result.outcome)
         assertTrue(result.nights.isEmpty())
         assertNull(result.warning)
         assertTrue(ZeppSleepFetch.coverageLine(result)!!.contains("no nightly sleep records"))
+    }
+
+    @Test
+    fun missingDataArrayAndMalformedRecordsAreParseFailures() {
+        val missing = ZeppSleepFetch.fromResponse(JSONObject(), zone)
+        assertEquals(ZeppSleepOutcome.PARSE_FAILURE, missing.outcome)
+        assertTrue(missing.warning!!.contains("no data array"))
+        assertTrue(ZeppSleepFetch.coverageLine(missing)!!.contains("ZEPP SLEEP COVERAGE WARNING"))
+
+        val undecodable = JSONObject().put(
+            "data",
+            org.json.JSONArray()
+                .put(JSONObject().put("summary", "not-base64"))
+                .put(
+                    JSONObject().put(
+                        "summary",
+                        Base64.getEncoder().encodeToString("{\"not_sleep\":true}".toByteArray(Charsets.UTF_8)),
+                    )
+                ),
+        )
+        val malformed = ZeppSleepFetch.fromResponse(undecodable, zone)
+        assertEquals(ZeppSleepOutcome.PARSE_FAILURE, malformed.outcome)
+        assertTrue(malformed.nights.isEmpty())
+        assertTrue(malformed.warning!!.contains("2 malformed sleep record"))
+        assertTrue(ZeppSleepFetch.coverageLine(malformed)!!.contains("ZEPP SLEEP COVERAGE WARNING"))
+    }
+
+    @Test
+    fun malformedRecordsAlongsideValidNightsKeepCoverageWarning() {
+        val validData = responseWithOneNight().getJSONArray("data").getJSONObject(0)
+        val mixed = JSONObject().put(
+            "data",
+            org.json.JSONArray()
+                .put(validData)
+                .put(JSONObject().put("summary", "%%%not-base64%%%")),
+        )
+        val result = ZeppSleepFetch.fromResponse(mixed, zone)
+        assertEquals(ZeppSleepOutcome.SUCCESS, result.outcome)
+        assertEquals(1, result.nights.size)
+        assertTrue(result.warning!!.contains("1 malformed sleep record"))
+        assertTrue(ZeppSleepFetch.coverageLine(result)!!.contains("may be incomplete"))
     }
 
     @Test

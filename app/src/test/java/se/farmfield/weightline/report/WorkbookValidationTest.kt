@@ -38,6 +38,50 @@ class WorkbookValidationTest {
     }
 
     @Test
+    fun validationRejectsMeasurementsWithoutTypeColumn() {
+        val workbook = workbook(
+            XlsxTestSupport.Sheet("Daily", listOf(listOf("date"), listOf("2026-12-12"))),
+            XlsxTestSupport.Sheet("Measurements", listOf(listOf("record_id", "local_date"), listOf("m1", "2026-12-12"))),
+        )
+        val error = assertThrows(ReportSourceException::class.java) {
+            LocalWorkbookMapper.validate(workbook)
+        }
+        assertTrue(error.message!!.contains("Measurements has no type column"))
+    }
+
+    @Test
+    fun validationRejectsDuplicateHeadersInAnyRequiredSheet() {
+        val dailyDuplicate = workbook(
+            XlsxTestSupport.Sheet("Daily", listOf(listOf("date", "date"), listOf("2026-12-12", "2026-12-12"))),
+        )
+        assertTrue(
+            assertThrows(ReportSourceException::class.java) { LocalWorkbookMapper.validate(dailyDuplicate) }
+                .message!!.contains("Duplicate header in Daily: date")
+        )
+
+        val measurementsDuplicate = workbook(
+            XlsxTestSupport.Sheet("Daily", listOf(listOf("date"), listOf("2026-12-12"))),
+            XlsxTestSupport.Sheet(
+                "Measurements",
+                listOf(listOf("record_id", "type", "local_date", "local_date")),
+            ),
+        )
+        assertTrue(
+            assertThrows(ReportSourceException::class.java) { LocalWorkbookMapper.validate(measurementsDuplicate) }
+                .message!!.contains("Duplicate header in Measurements: local_date")
+        )
+
+        val workoutsDuplicate = workbook(
+            XlsxTestSupport.Sheet("Daily", listOf(listOf("date"), listOf("2026-12-12"))),
+            XlsxTestSupport.Sheet("Workouts", listOf(listOf("record_id", "local_date", "elapsed_min", "elapsed_min"))),
+        )
+        assertTrue(
+            assertThrows(ReportSourceException::class.java) { LocalWorkbookMapper.validate(workoutsDuplicate) }
+                .message!!.contains("Duplicate header in Workouts: elapsed_min")
+        )
+    }
+
+    @Test
     fun validationDetectsMixedDailyAndWorkoutTimezones() {
         val mixed = workbook(
             XlsxTestSupport.Sheet(
@@ -80,7 +124,7 @@ class WorkbookValidationTest {
     fun validationAcceptsHeaderOnlyOptionalSheetsAndReturnsSheetCount() {
         val workbook = workbook(
             XlsxTestSupport.Sheet("Daily", listOf(listOf("date"), listOf("2026-12-12"))),
-            XlsxTestSupport.Sheet("Measurements", listOf(listOf("record_id", "local_date"))),
+            XlsxTestSupport.Sheet("Measurements", listOf(listOf("record_id", "local_date", "type"))),
             XlsxTestSupport.Sheet("Workouts", listOf(listOf("record_id", "local_date"))),
             XlsxTestSupport.Sheet("Read Me", listOf(listOf("Tab", "Column", "Note"))),
         )

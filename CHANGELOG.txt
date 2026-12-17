@@ -1,3 +1,56 @@
+Weight Line Public 1.0.2 - follow-up code review fixes and permanent signing
+
+Review follow-up fixes
+- H1: report evidence now uses explicit allowlists of Daily fields, Measurements
+  types/fields and Workout fields that actually reach the prepared report.
+  Unknown extra numeric columns (for example export_version), unused Daily
+  columns (height/BMR), and unsupported or unused measurement types/values
+  (for example weight/exercise Measurements rows) no longer count as evidence.
+  Measured zeros and nutrition-only/sleep/blood-pressure observations still
+  count.
+- H3: forgetting a workbook now keeps the local-file state marked pending
+  (checking=true) until the persisted selection/permission removal completes,
+  blocking report generation in the meantime. Generation captures the immutable
+  selection under the same file mutex that serializes accept/forget/inspect.
+  If removal fails, the previous file state is restored with the error.
+- M3/M4: mirrored-record deduplication now builds pairwise-compatible groups
+  instead of transitive connected components. Every member of a duplicate
+  group must remain within the time tolerance and meet the identity/overlap
+  criteria against all earlier members; connected chains such as
+  A(0s)-B(120s)-C(240s) no longer collapse A and C. One record per source per
+  group is kept, so repeated servings/sessions stay preserved and results
+  remain input-order independent.
+- M5/M6: shared workbook validation now also rejects duplicate non-empty
+  headers in Daily/Measurements/Workouts and requires the Measurements type
+  column, matching the structural checks previously enforced only during
+  report generation. Structurally incompatible replacements are rejected
+  before replacing the working selection or releasing its permission.
+- M7: Zepp sleep parsing reports malformed records and missing data arrays
+  separately from genuine empty responses, naps and incomplete captures.
+  Malformed-only responses become PARSE_FAILURE; mixed valid+malformed
+  responses keep the valid nights and add a coverage warning.
+- L4: while a refresh runs, the Room observation subscriptions are switched
+  off entirely (flatMapLatest) and a fresh combined query runs once after the
+  refresh completes, instead of keeping five full-table flows materializing
+  after each per-window commit.
+- H4: permanent release signing established. The release workflow builds
+  :app:assembleRelease with a keystore stored outside the repository as GitHub
+  Actions secrets (alias weightline), verifies the APK signer certificate
+  against the permanent SHA-256 fingerprint before publishing, and attaches
+  the release-signed APK with its SHA-256 checksum. 1.0.2 is versionCode 3.
+  1.0.0/1.0.1 were debug-signed; installing 1.0.2+ over them needs a one-time
+  uninstall of the old public app. Later release-signed versions upgrade in
+  place and keep encrypted reports, notes, cache and settings.
+
+Tests
+- Added allowlist evidence tests, chained nutrition/workout dedupe tests,
+  structural validation tests (missing type, duplicate headers), malformed
+  Zepp response tests, and retained all prior regression tests.
+- Verified on emulator: signed release build launches; release-signed APK
+  updates in place with signer certificate matching the permanent fingerprint;
+  workbook SAF/report/notes instrumentation suite and Room bounded-loader
+  tests pass.
+
 Weight Line Public 1.0.1 - code review fixes
 
 Data integrity and reliability

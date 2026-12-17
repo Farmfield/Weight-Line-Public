@@ -9,25 +9,26 @@ import java.time.LocalDate
  * are valid observations.
  */
 object ReportEvidence {
-    private val DAILY_METADATA = setOf("date", "timezone", "last_synced_at", "source_apps")
-    private val DAILY_COUNT_COLUMNS = setOf(
-        "weigh_in_count",
-        "hr_samples_count",
-        "workout_count",
-        "workout_distance_sessions_count",
-        "workout_energy_sessions_count",
+    /**
+     * Explicit allowlists of fields that actually reach the generated report. Unknown extra
+     * columns, metadata, coverage counters and unsupported measurement types never count.
+     */
+    private val DAILY_OBSERVATION_FIELDS = setOf(
+        "sleep_min", "sleep_session_min", "deep_min", "light_min", "rem_min", "awake_min",
+        "hr_avg_bpm", "hr_min_bpm", "hr_max_bpm", "resting_hr_bpm", "steps", "hrv_rmssd_ms",
+        "weight_kg", "kcal_in", "kcal_out", "workout_elapsed_min", "distance_km", "active_kcal",
+        "exercise_min", "workout_distance_km", "workout_active_kcal", "spo2_avg_pct",
+        "bp_sys_mmHg", "bp_dia_mmHg", "body_fat_pct", "body_water_kg", "lean_mass_kg",
+        "protein_g", "carbs_g", "fat_g", "fiber_g", "sugar_g", "bone_mass_kg", "fat_mass_kg",
+        "body_water_pct",
     )
-    private val MEASUREMENT_METADATA = setOf(
-        "record_id", "type", "start_utc", "end_utc", "local_date", "date", "source_app", "name",
-        "timezone", "last_synced_at", "exercise_type",
+    private val MEASUREMENT_OBSERVATION_FIELDS = mapOf(
+        "nutrition" to setOf("kcal", "protein_g", "carbs_g", "fat_g", "fiber_g", "sugar_g"),
+        "sleep" to setOf("sleep_min", "sleep_session_min", "deep_min", "light_min", "rem_min", "awake_min"),
+        "blood_pressure" to setOf("sys_mmHg", "dia_mmHg"),
+        "bp" to setOf("sys_mmHg", "dia_mmHg"),
     )
-    private val SUPPORTED_MEASUREMENT_TYPES = setOf(
-        "nutrition", "sleep", "blood_pressure", "bp", "weight", "hrv", "resting_hr",
-        "spo2", "body_fat", "body_water", "lean_mass", "bone_mass", "height", "bmr", "exercise",
-    )
-    private val WORKOUT_OBSERVATION_COLUMNS = setOf(
-        "elapsed_min", "distance_km", "active_kcal", "hr_avg_bpm", "hr_min_bpm", "hr_max_bpm",
-    )
+    private val WORKOUT_OBSERVATION_FIELDS = setOf("elapsed_min", "distance_km", "active_kcal", "hr_avg_bpm")
 
     fun hasEvidence(
         daily: JSONArray?,
@@ -68,13 +69,10 @@ object ReportEvidence {
 
     private fun date(raw: String): LocalDate? = HealthRecordBuilder.date(raw)
 
-    private fun isDailyCountColumn(name: String): Boolean =
-        name in DAILY_COUNT_COLUMNS || name.endsWith("_records_count") || name.endsWith("_readings_count")
-
     private fun dailyObservation(rows: JSONArray?, selected: (LocalDate) -> Boolean): Boolean {
         val headers = headers(rows) ?: return false
         val dateIndex = headers["date"] ?: return false
-        val observationColumns = headers.filterKeys { it !in DAILY_METADATA && !isDailyCountColumn(it) }.values
+        val observationColumns = headers.keys.filter { it in DAILY_OBSERVATION_FIELDS }.mapNotNull { headers[it] }
         if (observationColumns.isEmpty()) return false
         for (index in 1 until rows!!.length()) {
             val row = rows.optJSONArray(index) ?: continue
@@ -89,16 +87,15 @@ object ReportEvidence {
         val headers = headers(rows) ?: return false
         val dateIndex = headers["local_date"] ?: headers["date"] ?: return false
         val typeIndex = headers["type"] ?: return false
-        val valueColumns = headers.filterKeys { it !in MEASUREMENT_METADATA }.values
         val nameIndex = headers["name"]
         for (index in 1 until rows!!.length()) {
             val row = rows.optJSONArray(index) ?: continue
             val day = date(cell(row, dateIndex)) ?: continue
             if (!selected(day)) continue
             val type = cell(row, typeIndex).lowercase()
-            if (type !in SUPPORTED_MEASUREMENT_TYPES) continue
+            val fields = MEASUREMENT_OBSERVATION_FIELDS[type] ?: continue
             if (type == "nutrition" && cell(row, nameIndex).isNotEmpty()) return true
-            if (valueColumns.any { column -> number(cell(row, column)) }) return true
+            if (fields.any { field -> headers[field]?.let { column -> number(cell(row, column)) } == true }) return true
         }
         return false
     }
@@ -106,7 +103,7 @@ object ReportEvidence {
     private fun workoutsObservation(rows: JSONArray?, selected: (LocalDate) -> Boolean): Boolean {
         val headers = headers(rows) ?: return false
         val dateIndex = headers["local_date"] ?: headers["date"] ?: return false
-        val valueColumns = WORKOUT_OBSERVATION_COLUMNS.mapNotNull { headers[it] }
+        val valueColumns = WORKOUT_OBSERVATION_FIELDS.mapNotNull { headers[it] }
         if (valueColumns.isEmpty()) return false
         for (index in 1 until rows!!.length()) {
             val row = rows.optJSONArray(index) ?: continue

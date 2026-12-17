@@ -225,6 +225,36 @@ class AggregationTest {
     }
 
     @Test
+    fun chainedNutritionMatchesDoNotCollapseBeyondTheTimeTolerance() {
+        // A 12:00 matches B 12:02 and B matches C 12:04, but A and C are four minutes apart.
+        val a = nutrition("a", "one", minute = 0)
+        val b = nutrition("b", "two", minute = 2)
+        val c = nutrition("c", "three", minute = 4)
+        val records = listOf(a, b, c)
+        val deduped = DailyAggregation.dedupeNutrition(records)
+        assertEquals(2, deduped.size)
+        assertEquals(1_000.0, DailyAggregation.nutritionForDay(day, records, "")!!.kcal!!, 0.001)
+        val reversed = DailyAggregation.dedupeNutrition(records.reversed())
+        assertEquals(deduped.map { it.recordId }, reversed.map { it.recordId })
+        assertEquals(1_000.0, DailyAggregation.nutritionForDay(day, records.reversed(), "")!!.kcal!!, 0.001)
+    }
+
+    @Test
+    fun chainedOverlappingWorkoutsDoNotCollapseBeyondTolerance() {
+        // A starts at 0, B at +2 min, C at +4 min: A-B and B-C match, A-C exceeds the 180 s start tolerance.
+        val a = activity("a", ActivityType.EXERCISE, "one", 1.0, startMinute = 0, durationMinutes = 10)
+        val b = activity("b", ActivityType.EXERCISE, "two", 1.0, startMinute = 2, durationMinutes = 10)
+        val c = activity("c", ActivityType.EXERCISE, "three", 1.0, startMinute = 4, durationMinutes = 10)
+        val records = listOf(a, b, c)
+        val daily = DailyAggregation.activityForDay(day, records, "", 100.0)
+        assertEquals(2, daily.exerciseSessions)
+        assertEquals(20.0, daily.exerciseMinutes!!, 0.001)
+        val reversed = DailyAggregation.activityForDay(day, records.reversed(), "", 100.0)
+        assertEquals(2, reversed.exerciseSessions)
+        assertEquals(20.0, reversed.exerciseMinutes!!, 0.001)
+    }
+
+    @Test
     fun mirroredSessionsWithLowOverlapAreNotDeduplicated() {
         val a = activity("a", ActivityType.EXERCISE, "one", 1.0, startMinute = 0, durationMinutes = 3)
         val b = activity("b", ActivityType.EXERCISE, "two", 1.0, startMinute = 1, durationMinutes = 3)

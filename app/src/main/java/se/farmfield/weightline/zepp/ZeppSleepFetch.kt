@@ -17,11 +17,29 @@ data class ZeppSleepFetchResult(
 object ZeppSleepFetch {
     fun fromResponse(response: JSONObject, zone: ZoneId): ZeppSleepFetchResult {
         return try {
-            val nights = ZeppSleep.parse(response, zone)
-            if (nights.isEmpty()) {
-                ZeppSleepFetchResult(emptyList(), ZeppSleepOutcome.EMPTY, null)
-            } else {
-                ZeppSleepFetchResult(nights, ZeppSleepOutcome.SUCCESS, null)
+            val parsed = ZeppSleep.parseDetailed(response, zone)
+            if (parsed.missingDataArray) {
+                return ZeppSleepFetchResult(
+                    nights = emptyList(),
+                    outcome = ZeppSleepOutcome.PARSE_FAILURE,
+                    warning = "Zepp sleep response had no data array; the response may be malformed or use an incompatible interface.",
+                )
+            }
+            val malformedWarning = parsed.malformedRecords.takeIf { it > 0 }?.let { count ->
+                if (parsed.nights.isEmpty()) {
+                    "Zepp sleep response contained $count malformed sleep record(s); no valid nightly sleep could be parsed."
+                } else {
+                    "Zepp sleep response contained $count malformed sleep record(s); parsed nightly sleep may be incomplete."
+                }
+            }
+            when {
+                parsed.nights.isEmpty() && parsed.malformedRecords > 0 -> ZeppSleepFetchResult(
+                    nights = emptyList(),
+                    outcome = ZeppSleepOutcome.PARSE_FAILURE,
+                    warning = malformedWarning,
+                )
+                parsed.nights.isEmpty() -> ZeppSleepFetchResult(emptyList(), ZeppSleepOutcome.EMPTY, null)
+                else -> ZeppSleepFetchResult(parsed.nights, ZeppSleepOutcome.SUCCESS, malformedWarning)
             }
         } catch (error: CancellationException) {
             throw error
@@ -58,10 +76,11 @@ object ZeppSleepFetch {
         }
     }
 
-    /** Coverage line appended to the prepared report when a fetch failed or returned no nights. */
-    fun coverageLine(result: ZeppSleepFetchResult): String? = when (result.outcome) {
-        ZeppSleepOutcome.SUCCESS -> null
-        ZeppSleepOutcome.EMPTY ->
+    /** Coverage line appended to the prepared report when a fetch failed, was partial or returned no nights. */
+    fun coverageLine(result: ZeppSleepFetchResult): String? = when {
+        !result.warning.isNullOrBlank() -> "ZEPP SLEEP COVERAGE WARNING: ${result.warning}"
+        result.outcome == ZeppSleepOutcome.SUCCESS -> null
+        result.outcome == ZeppSleepOutcome.EMPTY ->
             "ZEPP SLEEP COVERAGE: Zepp returned no nightly sleep records for the requested range."
         else -> "ZEPP SLEEP COVERAGE WARNING: ${result.warning ?: "Zepp sleep data is unavailable."}"
     }

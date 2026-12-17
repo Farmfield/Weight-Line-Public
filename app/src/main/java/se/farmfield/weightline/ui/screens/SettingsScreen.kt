@@ -683,7 +683,7 @@ private fun LocalHealthFileCard(
                     )
                     Spacer(Modifier.width(9.dp))
                     Text(
-                        text = "Checking the selected file…",
+                        text = localFile.status.ifBlank { "Checking the selected file…" },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

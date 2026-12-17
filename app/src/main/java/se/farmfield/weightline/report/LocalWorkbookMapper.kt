@@ -122,20 +122,42 @@ object LocalWorkbookMapper {
         if (dailyRows.isEmpty()) {
             throw ReportSourceException("The Daily sheet is empty; expected a header row. No report was generated.")
         }
-        if (dailyRows[0].none { it.trim() == "date" }) {
-            throw ReportSourceException("Daily has no date column. No report was generated.")
-        }
-        for ((sheet, dateColumn) in listOf(MEASUREMENTS to "local_date", WORKOUTS to "local_date")) {
-            val rows = workbook.sheet(sheet) ?: continue
+        validateHeaders(DAILY, dailyRows[0], listOf("date"))
+        workbook.sheet(MEASUREMENTS)?.let { rows ->
             if (rows.isEmpty()) {
-                throw ReportSourceException("The $sheet sheet is empty; expected a header row. No report was generated.")
+                throw ReportSourceException("The Measurements sheet is empty; expected a header row. No report was generated.")
             }
-            if (rows[0].none { it.trim() == dateColumn }) {
-                throw ReportSourceException("$sheet has no $dateColumn column. No report was generated.")
+            validateHeaders(MEASUREMENTS, rows[0], listOf("local_date", "type"))
+        }
+        workbook.sheet(WORKOUTS)?.let { rows ->
+            if (rows.isEmpty()) {
+                throw ReportSourceException("The Workouts sheet is empty; expected a header row. No report was generated.")
             }
+            validateHeaders(WORKOUTS, rows[0], listOf("local_date"))
         }
         val zone = resolveZone(workbook)
         return ValidatedWorkbook(workbook.sheetNames, (dailyRows.size - 1).coerceAtLeast(0), zone)
+    }
+
+    /**
+     * Validates mandatory columns and rejects duplicate non-empty headers exactly as the
+     * snapshot reader does later, so inspection/replacement cannot accept a workbook that
+     * report generation would reject.
+     */
+    private fun validateHeaders(sheet: String, header: List<String>, required: List<String>) {
+        val seen = HashSet<String>()
+        for (raw in header) {
+            val key = raw.trim()
+            if (key.isEmpty()) continue
+            if (!seen.add(key)) {
+                throw ReportSourceException("Duplicate header in $sheet: $key. No report was generated.")
+            }
+        }
+        for (column in required) {
+            if (column !in seen) {
+                throw ReportSourceException("$sheet has no $column column. No report was generated.")
+            }
+        }
     }
 
     /** Builds the report input from parsed sheets with one frozen [end] date in [zone]. */
